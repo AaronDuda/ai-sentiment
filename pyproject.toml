@@ -1,0 +1,76 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ai-sentiment-scraper"
+version = "0.1.0"
+description = "Multi-platform data collection and deterministic sentiment-analysis pipeline for public AI discourse."
+readme = "README.md"
+requires-python = ">=3.12"
+license = { text = "MIT" }
+authors = [
+    { name = "Aaron Duda" },
+    { name = "Jackson Means" },
+    { name = "Tingniu Li" },
+]
+keywords = ["sentiment", "scraper", "nlp", "social-media", "research"]
+
+# Base collection dependencies. These are enough to run the collection
+# pipeline (adapters -> normalization -> gate -> storage). The heavy
+# analysis-pipeline and AWS deployment packages live in optional extras
+# below so the base install stays light.
+dependencies = [
+    "google-api-python-client==2.149.0",
+    "tweepy==4.14.0",
+    "praw==7.8.1",
+    "requests==2.32.3",
+    "pydantic==2.9.2",
+    "pandas==2.2.3",
+    "python-dotenv==1.0.1",
+    "tenacity==9.0.0",
+    "loguru==0.7.2",
+]
+
+[project.optional-dependencies]
+# Developer / testing tooling.
+dev = [
+    "pytest==8.3.3",
+    "pytest-vcr==1.0.2",
+    "hypothesis==6.112.2",
+]
+
+# Post-collection deterministic NLP pipeline (Phases 1-3).
+# Installed on demand; NOT part of the base install.
+analysis = [
+    "spacy==3.7.6",
+    "scikit-learn==1.5.2",
+    "hdbscan==0.8.38.post1",
+    "gensim==4.3.3",
+    "vaderSentiment==3.3.2",
+    "afinn==0.1",
+]
+
+# AWS CDK infrastructure-as-code and SDK (Task group 14).
+# Installed on demand; NOT part of the base install.
+aws = [
+    "aws-cdk-lib==2.160.0",
+    "constructs==10.3.0",
+    "boto3==1.35.36",
+]
+
+[project.urls]
+Homepage = "https://github.com/example/ai-sentiment-scraper"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py", "*_test.py"]
+python_classes = ["Test*"]
+python_functions = ["test_*"]
+addopts = "-ra"
+
+[tool.setuptools.package-data]
+"ai_sentiment_scraper" = ["py.typed"]

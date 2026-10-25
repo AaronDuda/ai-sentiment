@@ -1,0 +1,7 @@
+﻿{
+  "app": ".venv\\Scripts\\python.exe -m ai_sentiment_scraper.infra.app",
+  "watch": { "exclude": ["**"] },
+  "context": {
+    "@aws-cdk/core:newStyleStackSynthesis": true
+  }
+}

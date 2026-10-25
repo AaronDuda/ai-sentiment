@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI Sentiment Scraper - Design Spec</title>
+<style>
+:root{--bg:#0f1117;--surface:#1a1d27;--surface2:#22263a;--border:#2e3348;--accent:#6c8eff;--accent2:#a78bfa;--text:#e2e8f0;--muted:#94a3b8;--code:#161b2e;--green:#34d399;--yellow:#fbbf24;--orange:#fb923c;}
+*{box-sizing:border-box;margin:0;padding:0;}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text);line-height:1.7;font-size:15px;}
+a{color:var(--accent);}
+.wrap{max-width:860px;margin:0 auto;padding:48px 32px;}
+.badge{display:inline-block;background:rgba(108,142,255,.15);color:var(--accent);font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;padding:3px 10px;border-radius:20px;border:1px solid rgba(108,142,255,.3);margin-bottom:12px;}
+h1{font-size:32px;font-weight:800;color:#fff;margin-bottom:12px;}
+.subtitle{color:var(--muted);font-size:15px;max-width:680px;margin-bottom:20px;}
+.pills{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:40px;padding-bottom:32px;border-bottom:1px solid var(--border);}
+.pill{display:inline-flex;align-items:center;gap:6px;background:var(--surface2);border:1px solid var(--border);padding:4px 12px;border-radius:20px;font-size:12px;color:var(--muted);}
+.dot{width:6px;height:6px;border-radius:50%;}
+.dg{background:var(--green)}.dy{background:var(--yellow);}
+h2{font-size:20px;font-weight:700;color:#fff;margin:40px 0 16px;padding-bottom:10px;border-bottom:1px solid var(--border);}
+h3{font-size:15px;font-weight:700;color:var(--text);margin:20px 0 8px;}
+h4{font-size:13px;font-weight:700;color:var(--accent2);margin:14px 0 6px;}
+p{color:var(--muted);margin-bottom:12px;}
+ul,ol{padding-left:20px;color:var(--muted);margin-bottom:12px;}
+li{margin-bottom:4px;}
+li strong,strong{color:var(--text);}
+code{background:var(--code);color:#93c5fd;padding:1px 6px;border-radius:4px;font-family:Consolas,monospace;font-size:13px;}
+pre{background:var(--code);border:1px solid var(--border);border-radius:8px;padding:16px;overflow-x:auto;margin:12px 0;}
+pre code{background:none;padding:0;color:#a5b4fc;font-size:13px;line-height:1.6;}
+.tw{overflow-x:auto;margin:12px 0;border-radius:8px;border:1px solid var(--border);}
+table{width:100%;border-collapse:collapse;font-size:13px;}
+thead{background:var(--surface2);}
+th{padding:10px 14px;text-align:left;font-weight:700;color:var(--text);font-size:12px;text-transform:uppercase;letter-spacing:.05em;border-bottom:1px solid var(--border);}
+td{padding:9px 14px;color:var(--muted);border-bottom:1px solid rgba(46,51,72,.5);vertical-align:top;}
+tr:last-child td{border-bottom:none;}
+.pg{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px;margin:14px 0;}
+.pc{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:14px 16px;transition:border-color .2s;}
+.pc:hover{border-color:var(--accent);}
+.pch{display:flex;align-items:center;gap:10px;margin-bottom:10px;}
+.pci{font-size:20px;width:32px;text-align:center;}
+.pcn{font-size:14px;font-weight:700;color:var(--text);}
+.pca{font-size:11px;color:var(--muted);}
+.pcb{margin-left:auto;font-size:10px;font-weight:700;padding:2px 8px;border-radius:12px;text-transform:uppercase;}
+.blive{background:rgba(52,211,153,.15);color:var(--green);border:1px solid rgba(52,211,153,.3);}
+.bopt{background:rgba(251,191,36,.12);color:var(--yellow);border:1px solid rgba(251,191,36,.3);}
+.pc ul{padding-left:14px;}
+.pc li{font-size:12px;color:var(--muted);margin-bottom:3px;}
+.callout{display:flex;gap:10px;background:rgba(251,191,36,.07);border:1px solid rgba(251,191,36,.25);border-radius:8px;padding:12px 14px;margin:14px 0;}
+.ci{font-size:16px;flex-shrink:0;margin-top:2px;}
+.callout p{margin:0;font-size:13px;}
+.prop{background:var(--surface);border:1px solid var(--border);border-left:3px solid var(--accent);border-radius:8px;padding:14px 18px;margin-bottom:16px;}
+.prop h4{color:var(--accent);margin:0 0 6px;}
+.inv{background:var(--code);border:1px solid var(--border);border-radius:6px;padding:7px 12px;font-family:Consolas,monospace;font-size:12px;color:#a5b4fc;margin:8px 0;}
+.sf{display:flex;gap:12px;padding:5px 0;border-bottom:1px solid rgba(46,51,72,.4);font-size:13px;}
+.sf:last-child{border-bottom:none;}
+.sfn{color:#93c5fd;font-family:Consolas,monospace;min-width:170px;}
+.sft{color:var(--accent2);min-width:150px;font-family:Consolas,monospace;}
+.sfd{color:var(--muted);flex:1;}
+.sb{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:14px 18px;margin:10px 0;}
+.arch{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:20px;font-family:Consolas,monospace;font-size:13px;line-height:2;overflow-x:auto;}
+.fl{display:flex;flex-direction:column;}
+.fs{display:flex;align-items:flex-start;gap:14px;padding:14px 0;border-bottom:1px solid var(--border);}
+.fs:last-child{border-bottom:none;}
+.fn{width:26px;height:26px;min-width:26px;border-radius:50%;background:rgba(108,142,255,.2);border:1px solid rgba(108,142,255,.4);color:var(--accent);font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;}
+.fb strong{color:var(--text);display:block;margin-bottom:2px;font-size:14px;}
+.fb span{color:var(--muted);font-size:13px;}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<div class="badge">High-Level Design</div>
+<h1>AI Sentiment Scraper</h1>
+<p class="subtitle">A multi-platform scraper that collects posts and comment threads about AI and AI data centers from YouTube, X, Reddit, and Hacker News. Uses a three-tier hybrid sampling strategy to reduce keyword selection bias, then runs a relevance/opinion gate and deterministic NLP pipeline to surface the reasons behind people's sentiments.</p>
+<div class="pills">
+<div class="pill"><span class="dot dg"></span>YouTube</div>
+<div class="pill"><span class="dot dg"></span>X / Twitter</div>
+<div class="pill"><span class="dot dg"></span>Reddit</div>
+<div class="pill"><span class="dot dg"></span>Hacker News</div>
+<div class="pill"><span class="dot dy"></span>LinkedIn (optional)</div>
+</div>
+<h2>Overview</h2>
+<p>The scraper collects posts and comment threads from multiple platforms using a <strong>three-tier hybrid sampling strategy</strong>: neutral seed keywords, platform-native browse (no keywords), and snowball vocabulary expansion. This combination reduces the selection bias that comes from hand-picking search terms. For every collected post, the system fetches associated comment threads and normalizes everything into a shared Post + Comment schema before writing to JSON Lines, CSV, or SQLite output.</p>
+<p><strong>Primary focus is comment data</strong> &mdash; the reasons, concerns, and sentiments people express about AI and AI infrastructure in public forums. After collection, comments pass through a relevance/opinion gate and a deterministic NLP pipeline that surfaces <em>why</em> people hold their views. Every record is tagged with its discovery tier so downstream analysis can account for how it was found.</p>
+
+<h2>Architecture</h2>
+<p>Four layers: Platform Adapters fetch raw data, the Normalization Layer maps to a common schema, the Orchestrator coordinates execution and rate limiting, and the Storage Layer writes output files. A separate post-collection analysis pipeline runs afterward.</p>
+<div class="arch">
+<pre style="background:none;border:none;padding:0;margin:0;color:inherit;">
+[ Config / Keywords ]
+        |
+        v
+<span style="color:#6c8eff;font-weight:700;">+---------------------+
+|     Orchestrator     |  rate limiting, retry, job coordination
++---------------------+</span>
+  |     |     |     |     |
+  v     v     v     v     v
+<span style="color:#34d399;">YouTube  X/Twitter  Reddit  HN  LinkedIn*</span>
+Adapter   Adapter  Adapter Adp   Adapter
+  |        |        |      |       |
+  +--------+--------+------+-------+
+                    |
+                    v
+<span style="color:#a78bfa;">        +----------------------+
+        |  Normalization Layer  |  Post / Comment schema
+        +----------------------+</span>
+                    |
+                    v
+<span style="color:#fb923c;">        +----------------------+
+        |    Storage Layer      |  JSONL / CSV / SQLite
+        +----------------------+</span>
+
+* LinkedIn disabled by default (API restrictions / ToS)
+</pre>
+</div>
+
+<h2>Data Flow</h2>
+<div class="fl">
+<div class="fs"><div class="fn">1</div><div class="fb"><strong>CLI / Scheduler sends run(job_config) to Orchestrator</strong><span>Job starts with keywords, enabled platforms, per-platform limits, and output settings.</span></div></div>
+<div class="fs"><div class="fn">2</div><div class="fb"><strong>Orchestrator fans out to each Platform Adapter</strong><span>Each adapter receives the keyword list and fetches matching posts, paginating as needed.</span></div></div>
+<div class="fs"><div class="fn">3</div><div class="fb"><strong>Adapters call platform APIs: search + fetch_comments</strong><span>For each keyword and each post found, the adapter fetches the full comment thread up to configured depth and count limits.</span></div></div>
+<div class="fs"><div class="fn">4</div><div class="fb"><strong>Raw data returns to Orchestrator</strong><span>Platform-specific API response objects are passed back as RawPlatformData[].</span></div></div>
+<div class="fs"><div class="fn">5</div><div class="fb"><strong>Normalization Layer produces Post[] and Comment[]</strong><span>Field names standardized, timestamps normalized to ISO 8601 UTC, HTML stripped, unique record_ids assigned.</span></div></div>
+<div class="fs"><div class="fn">6</div><div class="fb"><strong>Storage Layer deduplicates and writes output files</strong><span>Files partitioned by platform and date (e.g. output/youtube/2026-09-15_comments.jsonl).</span></div></div>
+<div class="fs"><div class="fn">7</div><div class="fb"><strong>Analysis pipeline runs: Gate then NLP</strong><span>Phase 0 relevance/opinion gate, then topic discovery and sentiment reason extraction, then human review.</span></div></div>
+</div>
+
+<h2>Platform Adapters</h2>
+<div class="pg">
+<div class="pc"><div class="pch"><div class="pci">&#9654;&#65039;</div><div><div class="pcn">YouTube</div><div class="pca">Data API v3</div></div><span class="pcb blive">Live</span></div><ul><li><strong>Auth:</strong> API key or OAuth 2.0</li><li><strong>Posts:</strong> Title, description, channel, view/like/comment counts</li><li><strong>Comments:</strong> Full thread via commentThreads.list</li><li><strong>Search:</strong> search.list by keyword, type=video</li><li><strong>Limit:</strong> 10,000 quota units/day</li></ul></div>
+<div class="pc"><div class="pch"><div class="pci">&#120143;</div><div><div class="pcn">X / Twitter</div><div class="pca">API v2</div></div><span class="pcb blive">Live</span></div><ul><li><strong>Auth:</strong> Bearer token (app-only)</li><li><strong>Posts:</strong> Tweet text, author, like/retweet/reply counts</li><li><strong>Comments:</strong> Replies via conversation_id search</li><li><strong>Search:</strong> /2/tweets/search/recent (7-day window, Basic tier)</li><li><strong>Limit:</strong> 500k tweets/month (Basic)</li></ul></div>
+<div class="pc"><div class="pch"><div class="pci">&#129302;</div><div><div class="pcn">Reddit</div><div class="pca">PRAW / Reddit API</div></div><span class="pcb blive">Live</span></div><ul><li><strong>Auth:</strong> OAuth2 client credentials</li><li><strong>Posts:</strong> Title, body, subreddit, score, upvote ratio</li><li><strong>Comments:</strong> Full tree with configurable depth</li><li><strong>Subreddits:</strong> r/artificial, r/MachineLearning, r/singularity, r/LocalLLaMA...</li><li><strong>Limit:</strong> 60 req/min</li></ul></div>
+<div class="pc"><div class="pch"><div class="pci">&#128992;</div><div><div class="pcn">Hacker News</div><div class="pca">Algolia Search API</div></div><span class="pcb blive">Live</span></div><ul><li><strong>Auth:</strong> None required</li><li><strong>Posts:</strong> Story title, URL, author, points, comment count</li><li><strong>Comments:</strong> Full item tree via /items/{id}</li><li><strong>Search:</strong> /search?query=...&amp;tags=story</li><li><strong>Limit:</strong> Generous (public API)</li></ul></div>
+<div class="pc"><div class="pch"><div class="pci">&#128188;</div><div><div class="pcn">LinkedIn</div><div class="pca">Marketing API</div></div><span class="pcb bopt">Optional</span></div><ul><li>Disabled by default &mdash; severe API restrictions and ToS concerns</li><li>Fallback: manual export or partner API access only</li><li>Will not block pipeline if unavailable</li></ul></div>
+</div>
+<div class="callout"><div class="ci">&#9888;&#65039;</div><p><strong>X API note:</strong> Basic tier only covers the last 7 days. Historical data requires Academic/Pro tier (search/all endpoint). Plan your API access tier based on how far back you need to go.</p></div>
+
+<h3>YouTube Quota Cost Model</h3>
+<p>The YouTube Data API grants <strong>10,000 units/day</strong> (resets midnight Pacific). A "unit" is a per-call cost deducted from the daily budget &mdash; a cost model, not a request count. Calls differ sharply:</p>
+<div class="tw"><table><thead><tr><th>Call</th><th>Cost</th><th>Returns</th></tr></thead><tbody>
+<tr><td><code>search.list</code></td><td><strong>100 units</strong></td><td>Up to 50 videos matching a keyword query</td></tr>
+<tr><td><code>videos.list</code></td><td>1 unit</td><td>Metadata for a batch of videos (title, views, likes, comment count)</td></tr>
+<tr><td><code>commentThreads.list</code></td><td>1 unit</td><td>One page of top-level comments (up to 100 comments)</td></tr>
+<tr><td><code>comments.list</code></td><td>1 unit</td><td>One page of replies to a comment</td></tr>
+</tbody></table></div>
+<div class="callout"><div class="ci">&#128161;</div><p><strong>Search is the scarce resource; comments are cheap.</strong> An all-search budget is only ~100 searches/day. A realistic mix &mdash; 20 searches (2,000 units) plus ~8,000 units of comment fetching &mdash; yields roughly 800,000 comments/day. This is exactly why the <strong>Tier 2 platform-native browse</strong> strategy matters for YouTube: browsing via <code>videos.list</code> costs ~1 unit vs 100 for <code>search.list</code>, stretching quota while reducing keyword bias. The orchestrator treats <code>search.list</code> as the limiting factor when budgeting a job.</p></div>
+
+<h2>Platform API Summary</h2>
+<div class="tw"><table><thead><tr><th>Platform</th><th>API</th><th>Auth</th><th>Free Limits</th><th>Comment Access</th></tr></thead><tbody>
+<tr><td><strong>YouTube</strong></td><td>Data API v3</td><td>API key / OAuth</td><td>10,000 units/day</td><td>commentThreads.list - full thread</td></tr>
+<tr><td><strong>X / Twitter</strong></td><td>X API v2</td><td>Bearer token</td><td>500k tweets/month (Basic)</td><td>Replies via conversation search</td></tr>
+<tr><td><strong>Reddit</strong></td><td>Reddit API / PRAW</td><td>OAuth2 client</td><td>60 req/min</td><td>Full comment trees via PRAW</td></tr>
+<tr><td><strong>Hacker News</strong></td><td>Algolia Search API</td><td>None</td><td>Generous (unofficial)</td><td>Full item trees</td></tr>
+<tr><td><strong>LinkedIn</strong></td><td>LinkedIn API</td><td>OAuth2 (partner)</td><td>Very restricted</td><td>Limited - optional only</td></tr>
+</tbody></table></div>
+<h2>API Keys &amp; Prerequisites</h2>
+<p>Before running the scraper you need credentials for each platform you enable, plus the LLM gate. All credentials load from environment variables or a <code>.env</code> file &mdash; never hardcoded. Disable any platform in <code>JobConfig.platforms</code> to skip its setup.</p>
+
+<h3>Platform Credentials</h3>
+<div class="tw"><table><thead><tr><th>Platform</th><th>Where to get it</th><th>Type</th><th>Cost</th><th>Env vars</th></tr></thead><tbody>
+<tr><td><strong>YouTube</strong></td><td>Google Cloud Console &rarr; enable "YouTube Data API v3" &rarr; create API key</td><td>API key</td><td>Free, 10,000 units/day. <strong>Search is the limiter</strong> (100 units each); comments cheap (1 unit / 100 comments)</td><td><code>YOUTUBE_API_KEY</code></td></tr>
+<tr><td><strong>X / Twitter</strong></td><td>developer.x.com &rarr; developer account &rarr; Project + App &rarr; keys</td><td>Bearer token (app-only)</td><td><strong>Paid.</strong> Free tier has no search; Basic (~$200/mo) = 7-day search; Pro/Enterprise for full archive</td><td><code>X_BEARER_TOKEN</code></td></tr>
+<tr><td><strong>Reddit</strong></td><td>reddit.com/prefs/apps &rarr; create app &rarr; type "script"</td><td>OAuth2 client credentials</td><td>Free within 60 req/min (personal/research)</td><td><code>REDDIT_CLIENT_ID</code>, <code>REDDIT_CLIENT_SECRET</code>, <code>REDDIT_USER_AGENT</code></td></tr>
+<tr><td><strong>Hacker News</strong></td><td>Nothing to sign up for</td><td>None (public API)</td><td>Free</td><td>None</td></tr>
+<tr><td><strong>LinkedIn</strong></td><td>LinkedIn Developer portal (partner approval required)</td><td>OAuth2 (partner)</td><td>Not granted for general scraping &mdash; treat as unavailable</td><td>None</td></tr>
+</tbody></table></div>
+
+<h3>LLM Gate Credentials (Phase 0)</h3>
+<p>Choose ONE provider. Set <code>GATE_PROVIDER</code> to select it at runtime.</p>
+<div class="tw"><table><thead><tr><th>Option</th><th>Where</th><th>Recommended model</th><th>Cost</th><th>Env vars</th></tr></thead><tbody>
+<tr><td><strong>A. OpenAI</strong></td><td>platform.openai.com &rarr; API keys</td><td><code>gpt-4o-mini</code></td><td>Pay-per-token; scales with comments surviving Stage 1</td><td><code>GATE_PROVIDER=openai</code>, <code>OPENAI_API_KEY</code></td></tr>
+<tr><td><strong>B. Anthropic</strong></td><td>console.anthropic.com &rarr; API keys</td><td>Claude Haiku</td><td>Pay-per-token, similar to OpenAI</td><td><code>GATE_PROVIDER=anthropic</code>, <code>ANTHROPIC_API_KEY</code></td></tr>
+<tr><td><strong>C. Local</strong></td><td>Install Ollama, pull a model</td><td><code>llama3.1</code> / <code>mistral</code></td><td>Free to run; needs decent hardware; fully private</td><td><code>GATE_PROVIDER=local</code>, <code>LOCAL_LLM_ENDPOINT</code>, <code>LOCAL_LLM_MODEL</code></td></tr>
+</tbody></table></div>
+
+<h3>Example <code>.env</code></h3>
+<pre><code># --- Platforms (set only the ones you enable) ---
+YOUTUBE_API_KEY=your_youtube_api_key
+X_BEARER_TOKEN=your_x_bearer_token
+REDDIT_CLIENT_ID=your_reddit_client_id
+REDDIT_CLIENT_SECRET=your_reddit_client_secret
+REDDIT_USER_AGENT=ai-sentiment-scraper/0.1 by u/yourusername
+# Hacker News needs nothing
+
+# --- LLM gate (pick ONE provider) ---
+GATE_PROVIDER=openai
+OPENAI_API_KEY=your_openai_key
+# ANTHROPIC_API_KEY=your_anthropic_key
+# LOCAL_LLM_ENDPOINT=http://localhost:11434
+# LOCAL_LLM_MODEL=llama3.1</code></pre>
+
+<div class="callout"><div class="ci">&#128176;</div><p><strong>Zero-cost starting point:</strong> enable <strong>Hacker News</strong> (no key) and <strong>Reddit</strong> (free key), and use a <strong>local LLM</strong> for the gate. That runs the full pipeline end-to-end with no paid API before you decide whether to add YouTube (free but quota-limited) or X (paid).</p></div>
+
+<h2>Data Models</h2>
+<h3>Post (Normalized)</h3>
+<p>Represents any top-level content: a YouTube video, tweet, Reddit post, or HN story.</p>
+<div class="sb">
+<div class="sf"><span class="sfn">record_id</span><span class="sft">string</span><span class="sfd">{platform}_{native_id} - globally unique</span></div>
+<div class="sf"><span class="sfn">platform</span><span class="sft">enum</span><span class="sfd">youtube | twitter | reddit | hackernews | linkedin</span></div>
+<div class="sf"><span class="sfn">url</span><span class="sft">string</span><span class="sfd">Canonical URL to the post</span></div>
+<div class="sf"><span class="sfn">title</span><span class="sft">string | null</span><span class="sfd">Video/story/post title; null for tweets</span></div>
+<div class="sf"><span class="sfn">body</span><span class="sft">string | null</span><span class="sfd">Description, tweet text, selftext, etc.</span></div>
+<div class="sf"><span class="sfn">author_name</span><span class="sft">string</span><span class="sfd">Display name of the author</span></div>
+<div class="sf"><span class="sfn">published_at</span><span class="sft">datetime (ISO 8601 UTC)</span><span class="sfd">When the post was published</span></div>
+<div class="sf"><span class="sfn">collected_at</span><span class="sft">datetime (ISO 8601 UTC)</span><span class="sfd">When this record was scraped</span></div>
+<div class="sf"><span class="sfn">keyword_match</span><span class="sft">string[]</span><span class="sfd">Keywords that triggered collection (empty for browse-tier posts)</span></div>
+<div class="sf"><span class="sfn">discovery_tier</span><span class="sft">enum</span><span class="sfd">seed | browse | snowball &mdash; how the post was found</span></div>
+<div class="sf"><span class="sfn">sample_method</span><span class="sft">string</span><span class="sfd">keyword_search | subreddit_hot | channel_browse | hn_frontpage | etc.</span></div>
+<div class="sf"><span class="sfn">engagement</span><span class="sft">EngagementMetrics</span><span class="sfd">likes, views, replies, shares, score</span></div>
+<div class="sf"><span class="sfn">comment_count</span><span class="sft">int | null</span><span class="sfd">Total comments as reported by platform</span></div>
+<div class="sf"><span class="sfn">raw_platform_data</span><span class="sft">object</span><span class="sfd">Original API response stored for reprocessing</span></div>
+</div>
+
+<h3>Comment (Normalized)</h3>
+<p>Represents a single comment or reply. Every comment links back to its parent Post via <code>post_record_id</code>, and gains a <code>gate</code> block and <code>analysis</code> block after the pipeline runs.</p>
+<div class="sb">
+<div class="sf"><span class="sfn">record_id</span><span class="sft">string</span><span class="sfd">{platform}_{native_id}</span></div>
+<div class="sf"><span class="sfn">post_record_id</span><span class="sft">string</span><span class="sfd">FK to Post.record_id</span></div>
+<div class="sf"><span class="sfn">parent_comment_id</span><span class="sft">string | null</span><span class="sfd">null if top-level; set for replies</span></div>
+<div class="sf"><span class="sfn">depth</span><span class="sft">int</span><span class="sfd">0=top-level, 1=reply, 2=reply-to-reply...</span></div>
+<div class="sf"><span class="sfn">body</span><span class="sft">string</span><span class="sfd">Cleaned comment text (HTML/markdown stripped)</span></div>
+<div class="sf"><span class="sfn">author_name</span><span class="sft">string</span><span class="sfd">Display name</span></div>
+<div class="sf"><span class="sfn">published_at</span><span class="sft">datetime (ISO 8601 UTC)</span><span class="sfd">Comment timestamp</span></div>
+<div class="sf"><span class="sfn">collected_at</span><span class="sft">datetime (ISO 8601 UTC)</span><span class="sfd">Collection timestamp</span></div>
+<div class="sf"><span class="sfn">engagement</span><span class="sft">EngagementMetrics</span><span class="sfd">likes, replies</span></div>
+<div class="sf"><span class="sfn">gate</span><span class="sft">GateResult</span><span class="sfd">relevance/opinion gate output (see Phase 0)</span></div>
+<div class="sf"><span class="sfn">analysis</span><span class="sft">Analysis | null</span><span class="sfd">NLP output; populated only if gate.status = kept</span></div>
+<div class="sf"><span class="sfn">raw_platform_data</span><span class="sft">object</span><span class="sfd">Original API response</span></div>
+</div>
+
+<h3>JobConfig</h3>
+<div class="sb">
+<div class="sf"><span class="sfn">keywords</span><span class="sft">string[]</span><span class="sfd">Search terms to drive collection</span></div>
+<div class="sf"><span class="sfn">platforms</span><span class="sft">enum[]</span><span class="sfd">Which platforms to enable</span></div>
+<div class="sf"><span class="sfn">max_posts_per_keyword</span><span class="sft">int</span><span class="sfd">Per-platform cap on posts per keyword</span></div>
+<div class="sf"><span class="sfn">max_comments_per_post</span><span class="sft">int</span><span class="sfd">Max comments to collect per post</span></div>
+<div class="sf"><span class="sfn">comment_depth</span><span class="sft">int</span><span class="sfd">Reply nesting depth limit</span></div>
+<div class="sf"><span class="sfn">max_searches</span><span class="sft">int</span><span class="sfd">Cap on paid/quota-limited search calls (esp. YouTube)</span></div>
+<div class="sf"><span class="sfn">date_from / date_to</span><span class="sft">date | null</span><span class="sfd">Optional date range filter</span></div>
+<div class="sf"><span class="sfn">language_filter</span><span class="sft">string | null</span><span class="sfd">BCP 47 tag, e.g. "en"</span></div>
+<div class="sf"><span class="sfn">output_formats</span><span class="sft">enum[]</span><span class="sfd">json | csv | sqlite</span></div>
+<div class="sf"><span class="sfn">output_dir</span><span class="sft">string</span><span class="sfd">Output root directory</span></div>
+</div>
+<h2>Sampling Strategy &amp; Bias Reduction</h2>
+<p>Purely keyword-driven sampling introduces selection bias &mdash; the terms you choose will pre-select for certain viewpoints. We use a <strong>three-tier hybrid sampling approach</strong> so that content discovery is driven as much by community engagement as by our own assumptions.</p>
+
+<h3>Tier 1 &mdash; Neutral Seed Keywords</h3>
+<p>Start with the smallest set of terms people use regardless of their opinion: proper nouns, product names, and category labels only. No opinion-loaded phrases like "AI hype" at this stage.</p>
+<div class="tw"><table><thead><tr><th>Category</th><th>Neutral Seeds</th><th>Why neutral</th></tr></thead><tbody>
+<tr><td><strong>Product names</strong></td><td>ChatGPT, Gemini, Claude, Copilot, Grok</td><td>People on all sides use these names</td></tr>
+<tr><td><strong>Category labels</strong></td><td>artificial intelligence, AI, machine learning, LLM</td><td>Descriptive, not evaluative</td></tr>
+<tr><td><strong>Infrastructure</strong></td><td>data center, AI data center, GPU cluster, Nvidia</td><td>Factual infrastructure terms</td></tr>
+<tr><td><strong>Company names</strong></td><td>OpenAI, Anthropic, Google DeepMind, Microsoft AI</td><td>Entity names carry no valence</td></tr>
+</tbody></table></div>
+
+<h3>Tier 2 &mdash; Platform-Native Browse (No Keywords)</h3>
+<p>Each adapter also collects from community-curated feeds without any keyword filter, capturing high-engagement posts that may never use your seed terms.</p>
+<div class="tw"><table><thead><tr><th>Platform</th><th>Browse Method</th><th>What it captures</th></tr></thead><tbody>
+<tr><td><strong>YouTube</strong></td><td>Videos from AI/tech category sorted by <code>viewCount</code> and <code>rating</code>; channel-level collection from high-reach AI channels (e.g. Two Minute Papers, Lex Fridman)</td><td>High-engagement videos the algorithm surfaces regardless of your search terms</td></tr>
+<tr><td><strong>Reddit</strong></td><td>Top posts from curated subreddit list sorted by <code>hot</code> and <code>top</code> (week/month/all-time), no keyword filter</td><td>Community-voted content; includes posts that never use your keywords but are about the topic</td></tr>
+<tr><td><strong>Hacker News</strong></td><td>Front page (<code>/topstories</code>) and <code>/askstories</code> tagged AI/ML; also <code>/newstories</code> for recency</td><td>Technologist discourse; comments are often long-form rationale</td></tr>
+<tr><td><strong>X / Twitter</strong></td><td>Keyword search only (API limitation); compensated by Tier 3 snowball expansion</td><td>Recency-weighted; broader cultural conversation</td></tr>
+</tbody></table></div>
+
+<h3>Tier 3 &mdash; Snowball Vocabulary Expansion</h3>
+<p>After an initial run, extract the most frequent terms from collected comments. The vocabulary comes from the discourse itself, not from our assumptions.</p>
+<div class="fl">
+<div class="fs"><div class="fn">1</div><div class="fb"><strong>Run Tier 1 + Tier 2 collection</strong><span>Collect an initial batch (~5,000&ndash;10,000 comments) using neutral seeds and browse methods.</span></div></div>
+<div class="fs"><div class="fn">2</div><div class="fb"><strong>Extract emergent vocabulary</strong><span>Run TF-IDF or frequency analysis on comment bodies to surface the top 50&ndash;100 non-seed terms people actually use.</span></div></div>
+<div class="fs"><div class="fn">3</div><div class="fb"><strong>Human review of candidate terms</strong><span>A researcher removes any terms that would introduce directional bias (e.g. discard "scam" as a search term, keep "energy usage").</span></div></div>
+<div class="fs"><div class="fn">4</div><div class="fb"><strong>Run second-pass collection</strong><span>Add approved terms to <code>JobConfig.keywords</code> and re-run. Records tagged <code>snowball</code> in <code>discovery_tier</code>.</span></div></div>
+</div>
+
+<h3>Bias Documentation</h3>
+<p>Some bias is unavoidable. What we can do is make it auditable. Every record carries three metadata fields that let downstream analysis stratify or weight results:</p>
+<ul>
+<li><strong>discovery_tier</strong> &mdash; <code>seed</code> | <code>browse</code> | <code>snowball</code></li>
+<li><strong>keyword_match</strong> &mdash; exact terms that triggered collection (empty for browse-tier posts)</li>
+<li><strong>sample_method</strong> &mdash; <code>keyword_search</code> | <code>subreddit_hot</code> | <code>channel_browse</code> | <code>hn_frontpage</code> | etc.</li>
+</ul>
+<div class="callout"><div class="ci">&#9888;&#65039;</div><p>Even with these mitigations the sample is limited to people who post publicly on these platforms during the collection window. It is not a representative sample of the general population &mdash; document this in any research output.</p></div>
+
+<h2>Phase 0 &mdash; Relevance &amp; Opinion Gate</h2>
+<p>Before any categorization we decide, per comment: (1) does it express an opinion about AI or data centers, (2) what is the stance, and (3) what evidence does the commenter give. Deterministic lexicon methods are too weak here, so we use a hybrid cascade. <strong>No comment is ever deleted</strong> &mdash; dropped comments are retained and tagged so we can report retention statistics and detect where irrelevant comments cluster.</p>
+
+<h3>Stage 1 &mdash; Deterministic Pre-Filter (cheap)</h3>
+<ul>
+<li>Fast heuristics drop obvious noise before the expensive step: empty/near-empty comments, pure emoji, spam ("first!", link-only), and comments with no AI/DC keyword or entity in the comment or its parent post</li>
+<li>Removes the clearly-irrelevant majority cheaply so the LLM only runs on plausible candidates</li>
+<li>Dropped here &rarr; tagged <code>status = dropped_prefilter</code> with the heuristic that fired</li>
+</ul>
+
+<h3>Stage 2 &mdash; LLM on Survivors (the hard call)</h3>
+<p>For each surviving comment, an LLM (temperature 0, versioned prompt) returns a structured judgment:</p>
+<div class="fl">
+<div class="fs"><div class="fn">1</div><div class="fb"><strong>is_opinion</strong><span>Does the comment express an opinion about AI or data centers? If not, tag <code>status = dropped_llm</code> and stop.</span></div></div>
+<div class="fs"><div class="fn">2</div><div class="fb"><strong>stance</strong><span><code>positive</code> | <code>negative</code> | <code>in-between</code> (mixed or nuanced).</span></div></div>
+<div class="fs"><div class="fn">3</div><div class="fb"><strong>evidence[]</strong><span>The reasons the commenter gives. One comment can yield multiple items (e.g. "wastes water AND takes jobs"). Each item: <code>verbatim_span</code> (exact quote, auditable), <code>normalized_claim</code> (short paraphrase, clusters better), and its own <code>stance</code>.</span></div></div>
+</div>
+
+<h3>Stage 3 &mdash; Human Review of the Gate</h3>
+<ul>
+<li>A stratified sample of gate decisions (both kept and dropped) is exported for human labeling</li>
+<li>Measures gate precision/recall and detects drift across time or platforms</li>
+<li>The labeled sample doubles as evaluation ground-truth (train/test split if a classifier ever replaces the LLM)</li>
+</ul>
+
+<h3>Every Comment Carries a Gate Block</h3>
+<div class="sb">
+<div class="sf"><span class="sfn">status</span><span class="sft">enum</span><span class="sfd">kept | dropped_prefilter | dropped_llm</span></div>
+<div class="sf"><span class="sfn">stage_dropped</span><span class="sft">enum</span><span class="sfd">prefilter | llm | null (null when kept)</span></div>
+<div class="sf"><span class="sfn">drop_reason</span><span class="sft">string</span><span class="sfd">heuristic name or LLM rationale</span></div>
+<div class="sf"><span class="sfn">is_opinion</span><span class="sft">bool</span><span class="sfd">opinion about AI / data centers?</span></div>
+<div class="sf"><span class="sfn">stance</span><span class="sft">enum</span><span class="sfd">positive | negative | in-between | null</span></div>
+<div class="sf"><span class="sfn">evidence</span><span class="sft">EvidenceItem[]</span><span class="sfd">empty unless is_opinion</span></div>
+<div class="sf"><span class="sfn">gate_model</span><span class="sft">string</span><span class="sfd">model + prompt version (auditability)</span></div>
+<div class="sf"><span class="sfn">gate_confidence</span><span class="sft">float</span><span class="sfd">confidence in the judgment</span></div>
+</div>
+<p style="margin-top:10px;"><strong>EvidenceItem:</strong></p>
+<div class="sb">
+<div class="sf"><span class="sfn">verbatim_span</span><span class="sft">string</span><span class="sfd">exact quote from the comment</span></div>
+<div class="sf"><span class="sfn">normalized_claim</span><span class="sft">string</span><span class="sfd">short paraphrase (used for clustering)</span></div>
+<div class="sf"><span class="sfn">stance</span><span class="sft">enum</span><span class="sfd">positive | negative | in-between</span></div>
+</div>
+
+<h3>Gate Report (per job)</h3>
+<p><strong>Retention is data, not waste.</strong> Each job produces a report:</p>
+<ul>
+<li>Overall kept vs dropped percentage</li>
+<li>Breakdown by <code>stage_dropped</code> &mdash; how much the cheap prefilter caught vs the LLM</li>
+<li><strong>Drop rate segmented by platform, subreddit/channel, <code>discovery_tier</code>, and <code>sample_method</code></strong> &mdash; surfaces patterns like "browse-tier drops at 70% but keyword-tier at 40%", or channels that are mostly noise</li>
+<li>Drop-reason frequency table</li>
+</ul>
+<div class="callout"><div class="ci">&#128202;</div><p>Only comments with <code>gate.status = kept</code> flow into Phase 1. Phase 1 then clusters the <code>normalized_claim</code> evidence spans (not raw comment text), separately per stance &mdash; so the resulting buckets directly answer "what reasons do people give for positive vs negative feelings."</p></div>
+<h2>Post-Collection Analysis Pipeline</h2>
+<p>After the gate, kept comments pass through a deterministic NLP pipeline that generates candidate topic buckets and sentiment reason categories. A human reviewer then cleans and approves the buckets. LLM-generated categories are deliberately avoided here to keep results auditable, reproducible, and methodology-transparent (the LLM is used only in the Phase 0 gate, where lexicon methods are too weak).</p>
+
+<h3>Phase 1 &mdash; Topic / Evidence Discovery</h3>
+<p><strong>Goal:</strong> Find what subjects and reasons people actually raise, without presupposing categories. Phase 1 clusters the <code>normalized_claim</code> evidence spans from the gate (kept comments only), separately per stance.</p>
+
+<h4>TF-IDF + Clustering (HDBSCAN)</h4>
+<ul>
+<li>Vectorize evidence spans with TF-IDF (unigrams + bigrams, stopwords removed)</li>
+<li><strong>HDBSCAN</strong> preferred &mdash; handles noise and irregular cluster shapes, no K to specify upfront. K-Means available as a fallback when a fixed topic count is needed</li>
+<li>Each cluster auto-labelled from its top-5 TF-IDF terms (e.g. <code>energy_water_power_consumption_grid</code>)</li>
+</ul>
+
+<h4>LDA (Latent Dirichlet Allocation)</h4>
+<ul>
+<li>Runs in parallel as a cross-validation signal &mdash; produces soft topic membership so a claim can partially belong to multiple topics</li>
+<li>Coherence score (Cv) used to select the optimal number of topics K</li>
+<li>If HDBSCAN cluster boundaries disagree strongly with LDA membership, those items are flagged for human review</li>
+</ul>
+
+<h4>Named Entity Recognition (spaCy)</h4>
+<ul>
+<li>Extracts entities from every comment: ORG (companies), PRODUCT (model names), GPE (countries/places), LAW (legislation), EVENT</li>
+<li>Stored as structured tags, separate from topic clusters</li>
+<li>Enables post-hoc segmentation: "all comments mentioning GDPR" or "comments about Nvidia specifically"</li>
+</ul>
+<p><strong>Output per cluster &mdash; TopicBucket:</strong> bucket_id, auto_label, method, comment_ids, top_terms, 3&ndash;5 example comments, coherence_score</p>
+
+<h3>Phase 2 &mdash; Sentiment Reason Scoring</h3>
+<p><strong>Goal:</strong> Quantify the strength and specific drivers of sentiment within already-relevant comments, complementing the gate's stance judgment.</p>
+
+<h4>Lexicon-Based Scoring (VADER + AFINN)</h4>
+<ul>
+<li><strong>VADER</strong> &mdash; purpose-built for social media text; handles slang, capitalization, punctuation emphasis, and emoticons. Fully deterministic: same input always produces same scores</li>
+<li><strong>AFINN</strong> &mdash; word-level intensity scores (&minus;5 to +5); identifies the specific words driving polarity</li>
+<li>Output per comment: compound score, pos/neg/neutral ratios, top positive and negative driving words</li>
+</ul>
+
+<h4>Aspect-Based Sentiment Analysis (ABSA)</h4>
+<p>Uses spaCy dependency parsing to extract (aspect, opinion_word) pairs. Opinion adjectives and adverbs attached via <code>amod</code>, <code>advmod</code>, or <code>nsubj</code> arcs to noun phrases matching a known aspect taxonomy. Negation detection walks the dependency tree upward &mdash; a <code>neg</code> arc on any ancestor flips the polarity.</p>
+<div class="tw"><table><thead><tr><th>Aspect Category</th><th>Example Terms</th></tr></thead><tbody>
+<tr><td><strong>Energy &amp; Environment</strong></td><td>power consumption, energy usage, water usage, carbon footprint, emissions, grid</td></tr>
+<tr><td><strong>Labor &amp; Economy</strong></td><td>jobs, workers, automation, unemployment, wages, displacement</td></tr>
+<tr><td><strong>Safety &amp; Alignment</strong></td><td>safety, alignment, risk, existential, control, dangerous</td></tr>
+<tr><td><strong>Privacy &amp; Surveillance</strong></td><td>privacy, surveillance, data collection, tracking, facial recognition</td></tr>
+<tr><td><strong>Creativity &amp; Autonomy</strong></td><td>art, creativity, writing, original, replacement, human expression</td></tr>
+<tr><td><strong>Regulation &amp; Policy</strong></td><td>regulation, legislation, law, ban, oversight, government</td></tr>
+<tr><td><strong>Infrastructure Cost</strong></td><td>cost, expensive, investment, billions, subsidy, profit</td></tr>
+</tbody></table></div>
+<p><strong>Output per comment &mdash; AspectSentiment[]:</strong> aspect_term, aspect_category, opinion_word, polarity (positive | negative | neutral), negated (bool), sentence_span</p>
+
+<h3>Phase 3 &mdash; Human Review Interface</h3>
+<p><strong>Goal:</strong> Let a researcher rename, merge, split, or discard auto-generated buckets before results are used for analysis. CSV-based workflow in v1 &mdash; no separate web app required.</p>
+<div class="fl">
+<div class="fs"><div class="fn">1</div><div class="fb"><strong>Export review CSV</strong><span>One row per candidate bucket: bucket_id, auto_label, method, comment_count, top_terms, 3 example comments.</span></div></div>
+<div class="fs"><div class="fn">2</div><div class="fb"><strong>Annotator fills in action columns</strong><span><code>approved_label</code> (blank = discard bucket), <code>merge_into</code> (bucket_id to merge into), <code>notes</code>.</span></div></div>
+<div class="fs"><div class="fn">3</div><div class="fb"><strong>Import annotations</strong><span>Post-processing script reads the annotated CSV and writes <code>bucket_annotations.json</code> mapping each comment_id to its final approved bucket_label.</span></div></div>
+<div class="fs"><div class="fn">4</div><div class="fb"><strong>Audit trail preserved</strong><span>Original auto-labels and cluster assignments kept alongside approved labels. No data is destroyed.</span></div></div>
+</div>
+
+<h3>Analysis Pipeline Dependencies</h3>
+<div class="tw"><table><thead><tr><th>Package</th><th>Purpose</th></tr></thead><tbody>
+<tr><td><code>spacy</code> + <code>en_core_web_sm</code></td><td>Dependency parsing, NER, tokenization</td></tr>
+<tr><td><code>scikit-learn</code></td><td>TF-IDF vectorization, K-Means fallback</td></tr>
+<tr><td><code>hdbscan</code></td><td>Density-based clustering (primary)</td></tr>
+<tr><td><code>gensim</code></td><td>LDA topic modeling, coherence scoring</td></tr>
+<tr><td><code>vaderSentiment</code></td><td>Social-media-optimised sentiment scoring</td></tr>
+<tr><td><code>afinn</code></td><td>Word-level sentiment intensity scoring</td></tr>
+<tr><td><code>openai</code> / <code>anthropic</code> / <code>ollama</code></td><td>LLM client for the Phase 0 gate (pick one)</td></tr>
+<tr><td><code>matplotlib</code> / <code>wordcloud</code></td><td>Optional visualisations for human review</td></tr>
+</tbody></table></div>
+
+<h2>AWS Deployment &amp; Lifecycle</h2>
+<p>Because API rate limits force collection to run in small batches over days rather than one pass, the system deploys as a scheduled serverless batch pipeline on AWS, defined entirely as Infrastructure-as-Code with <strong>AWS CDK (Python)</strong> so the whole stack stands up or tears down with one command.</p>
+<div class="arch">
+<pre style="background:none;border:none;padding:0;margin:0;color:inherit;">
+<span style="color:#6c8eff;font-weight:700;">EventBridge (every N hours)</span>
+        |
+        v
+<span style="color:#34d399;">+--------------------+</span>
+<span style="color:#34d399;">|  Collector Lambda   |</span> --> Platform + LLM Gate APIs
+<span style="color:#34d399;">+--------------------+</span>
+        |
+        v
+<span style="color:#fb923c;">+--------------------+</span>
+<span style="color:#fb923c;">|     S3 Bucket       |</span>  JSONL / CSV, partitioned by platform + date
+<span style="color:#fb923c;">|  (versioned, kept)  |</span>  + _manifest/ volume counter
+<span style="color:#fb923c;">+--------------------+</span>
+        ^   |
+ aws s3 |   |  volume counter read by:
+  sync  |   v
+ (local)  <span style="color:#a78bfa;">+--------------------+</span>   <span style="color:#6c8eff;">EventBridge (daily)</span>
+          <span style="color:#a78bfa;">|   Reaper Lambda     |</span> <----+
+          <span style="color:#a78bfa;">+--------------------+</span>
+            | threshold reached
+            +--> disable collector schedule
+            +--> SNS / email: data ready to pull
+            +--> S3 bucket PRESERVED
+</pre>
+</div>
+
+<h3>Compute: Scheduled Lambda</h3>
+<ul>
+<li><strong>Collector Lambda</strong> on an EventBridge schedule (e.g. every N hours). Each invocation runs one quota-bounded batch using the same JobConfig limits, writes output to S3, updates a cumulative volume counter, and exits. Pay-per-invocation keeps cost near zero.</li>
+<li>Spreading many small runs across days is how the system stays within API limits while accumulating a large dataset.</li>
+<li><strong>Fallback:</strong> if a batch ever exceeds Lambda's 15-minute limit, the same container runs as an <strong>ECS Fargate scheduled task</strong>. Lambda is the default.</li>
+</ul>
+
+<h3>Storage: S3</h3>
+<ul>
+<li>Normalized JSONL/CSV written to a dedicated <strong>versioned S3 bucket</strong>, partitioned by platform and UTC date exactly as the local Storage Layer.</li>
+<li>A small <code>_manifest/</code> prefix holds the run manifest and a cumulative <code>volume_bytes</code> / <code>record_count</code> counter the reaper reads.</li>
+<li>The bucket is <strong>retained across teardown of compute</strong>, so data is never lost to self-destruct.</li>
+</ul>
+
+<h3>Data Retrieval (local / zero-cost pull)</h3>
+<ul>
+<li>Pull everything with one command: <code>aws s3 sync s3://&lt;bucket&gt; ./output</code></li>
+<li>Text data at this scale typically stays within the S3 free tier (5 GB) with negligible egress. After pulling and verifying locally, empty the bucket via the manual destroy switch.</li>
+</ul>
+
+<h3>Teardown: Two Layers</h3>
+<div class="fl">
+<div class="fs"><div class="fn">1</div><div class="fb"><strong>Manual destroy switch</strong><span><code>cdk destroy</code> tears down all compute, schedules, IAM, and SNS in one command. The S3 bucket uses <code>RemovalPolicy.RETAIN</code> so data survives; a separate explicit force path empties and deletes the bucket only after the operator confirms the data is pulled.</span></div></div>
+<div class="fs"><div class="fn">2</div><div class="fb"><strong>Automatic self-destruct (data-volume primary, days backstop)</strong><span>A separate <strong>Reaper Lambda</strong> on a daily schedule checks <code>MAX_DATA_BYTES</code>/<code>MAX_RECORDS</code> (primary, expected to hit first) and <code>MAX_DAYS</code> (generous backstop). When either is reached: disable the collector schedule, optionally delete collector compute, <strong>preserve the S3 bucket</strong>, and publish an SNS notification.</span></div></div>
+</div>
+<div class="callout"><div class="ci">&#128274;</div><p><strong>Why the split:</strong> automatic logic halts spend and collection, but final deletion of the data is always a human-confirmed manual step &mdash; so self-destruct can never erase results before they are retrieved.</p></div>
+
+<h3>Deployment Configuration</h3>
+<div class="tw"><table><thead><tr><th>Setting</th><th>Purpose</th></tr></thead><tbody>
+<tr><td><code>COLLECT_SCHEDULE</code></td><td>EventBridge rate for the collector Lambda (e.g. rate(4 hours))</td></tr>
+<tr><td><code>REAPER_SCHEDULE</code></td><td>EventBridge rate for the reaper Lambda (e.g. rate(1 day))</td></tr>
+<tr><td><code>MAX_DATA_BYTES</code> / <code>MAX_RECORDS</code></td><td>Primary self-destruct threshold (data volume)</td></tr>
+<tr><td><code>MAX_DAYS</code></td><td>Backstop self-destruct threshold (elapsed days)</td></tr>
+<tr><td><code>NOTIFY_EMAIL</code></td><td>SNS subscription for completion / teardown notifications</td></tr>
+<tr><td><code>S3_BUCKET_NAME</code></td><td>Output bucket (retained on teardown)</td></tr>
+</tbody></table></div>
+<p>Secrets (platform API keys, LLM gate credentials) live in <strong>AWS Secrets Manager</strong> or encrypted Lambda env vars &mdash; never in CDK source. The Lambda role is least-privilege: read its secrets, write its S3 prefix, and (reaper only) toggle schedules and publish to SNS.</p>
+
+<h3>AWS Dependencies</h3>
+<div class="tw"><table><thead><tr><th>Package</th><th>Purpose</th></tr></thead><tbody>
+<tr><td><code>aws-cdk-lib</code> + <code>constructs</code></td><td>Infrastructure-as-Code (Python)</td></tr>
+<tr><td><code>boto3</code></td><td>AWS SDK inside the Lambdas (S3, EventBridge, SNS, Secrets Manager)</td></tr>
+</tbody></table></div>
+<h2>Correctness Properties</h2>
+<p>Executable invariants that must hold over every output batch. Implemented as property-based tests with <code>hypothesis</code>.</p>
+<div class="prop"><h4>Property 1 - Comment-Post Referential Integrity</h4><p>Every Comment must reference a Post that exists in the same output batch.</p><div class="inv">for all c in Comments: c.post_record_id in {p.record_id for p in Posts}</div></div>
+<div class="prop"><h4>Property 2 - Timestamp Validity</h4><p>All published_at and collected_at fields must be valid ISO 8601 UTC datetime strings.</p><div class="inv">for all r in Records: iso8601_utc(r.published_at) AND iso8601_utc(r.collected_at)</div></div>
+<div class="prop"><h4>Property 3 - No PII Leakage</h4><p>Normalized body fields must not contain email addresses or phone numbers.</p><div class="inv">for all r in Records: NOT contains_email(r.body) AND NOT contains_phone(r.body)</div></div>
+<div class="prop"><h4>Property 4 - record_id Uniqueness</h4><p>No two records (Posts or Comments combined) may share the same record_id.</p><div class="inv">for all r1, r2 in Records: r1 != r2 implies r1.record_id != r2.record_id</div></div>
+<div class="prop"><h4>Property 5 - Comment Depth Within Bound</h4><p>No Comment.depth may exceed the comment_depth value in JobConfig.</p><div class="inv">for all c in Comments: c.depth &lt;= job_config.comment_depth</div></div>
+<div class="prop"><h4>Property 6 - Valid Output File Structure</h4><p>Every output file must parse cleanly in its declared format (valid JSONL lines, valid CSV rows).</p><div class="inv">for all f in OutputFiles: parse(f, f.format) succeeds without error</div></div>
+<div class="prop"><h4>Property 7 - keyword_match Never Empty</h4><p>Every record must have at least one keyword_match entry OR a non-seed discovery_tier (browse posts have no keyword).</p><div class="inv">for all r in Records: len(r.keyword_match) > 0 OR r.discovery_tier != "seed"</div></div>
+<div class="prop"><h4>Property 8 - No Comment Dropped From Dataset</h4><p>Every collected comment is retained with a gate status; gating never deletes records.</p><div class="inv">for all c in CollectedComments: c.gate.status in {kept, dropped_prefilter, dropped_llm}</div></div>
+<div class="prop"><h4>Property 9 - Analysis Only On Kept Comments</h4><p>A comment has a populated analysis block if and only if its gate status is kept.</p><div class="inv">for all c in Comments: (c.analysis != null) iff (c.gate.status == kept)</div></div>
+<div class="prop"><h4>Property 10 - S3 Data Survives Teardown</h4><p>Automatic self-destruct never deletes the S3 bucket or its data; only compute and schedules are removed.</p><div class="inv">after reaper_self_destruct(): s3_bucket.exists() and s3_bucket.object_count unchanged</div></div>
+<div class="prop"><h4>Property 11 - Self-Destruct Fires On First Threshold</h4><p>Collection halts when either the data-volume or days threshold is reached, whichever comes first.</p><div class="inv">collector_disabled iff (volume_bytes >= MAX_DATA_BYTES or record_count >= MAX_RECORDS or elapsed_days >= MAX_DAYS)</div></div>
+
+<h2>Error Handling</h2>
+<div class="tw"><table><thead><tr><th>Scenario</th><th>Response</th></tr></thead><tbody>
+<tr><td>API rate limit (HTTP 429)</td><td>Exponential back-off with jitter; configurable max retries</td></tr>
+<tr><td>Auth token expired</td><td>Refresh token flow if OAuth; abort adapter + log error if API key</td></tr>
+<tr><td>Comments disabled on post</td><td>Record post with comment_count = 0; skip comment fetch</td></tr>
+<tr><td>Malformed JSON from API</td><td>Log warning, skip record, continue pipeline</td></tr>
+<tr><td>Network timeout</td><td>Retry up to 3 times; mark adapter degraded after repeated failure</td></tr>
+<tr><td>LLM gate call fails</td><td>Retry with back-off; if still failing, tag comment gate.status = error and retain for later re-processing</td></tr>
+<tr><td>YouTube quota exhausted</td><td>Halt further search.list calls; continue cheap comment fetches until daily reset</td></tr>
+<tr><td>LinkedIn unavailable</td><td>Skip silently if marked optional in config</td></tr>
+<tr><td>Duplicate record_id</td><td>Deduplicate at storage layer; keep most recently collected version</td></tr>
+</tbody></table></div>
+
+<h2>Testing Strategy</h2>
+<h3>Unit Testing</h3>
+<ul><li>Each adapter's field mapping tested against fixture API responses</li><li>record_id generation tested for uniqueness and determinism</li><li>Timestamp parsing tested against platform-specific date formats</li><li>Gate pre-filter heuristics tested with labeled noise/relevant examples</li></ul>
+<h3>Integration Testing</h3>
+<ul><li>Each adapter tested against live sandbox API or recorded VCR cassettes (pytest-vcr)</li><li>End-to-end run: single keyword, single platform, verify output file structure and counts</li><li>Gate tested against a fixed labeled sample to track precision/recall over time</li></ul>
+<h3>Property-Based Testing</h3>
+<ul><li>All correctness properties implemented as hypothesis tests</li><li>Run on generated data to verify schema invariants hold under arbitrary inputs</li></ul>
+
+<h2>Security</h2>
+<ul>
+<li>API keys and OAuth tokens stored in environment variables or a secrets manager - <strong>never committed to source control</strong></li>
+<li>Rate limits configured conservatively to avoid API account suspension</li>
+<li>No storage of user PII beyond what platforms expose publicly via their APIs</li>
+<li>Output files treated as sensitive research data; restrict filesystem permissions accordingly</li>
+<li>LinkedIn adapter disabled by default due to ToS concerns</li>
+</ul>
+<div class="callout"><div class="ci">&#9888;&#65039;</div><p>Review each platform's Terms of Service before deployment. High-volume scraping may violate ToS even when using official APIs.</p></div>
+
+<h2>Dependencies</h2>
+<div class="tw"><table><thead><tr><th>Package</th><th>Purpose</th></tr></thead><tbody>
+<tr><td><code>google-api-python-client</code></td><td>YouTube Data API v3 client</td></tr>
+<tr><td><code>tweepy</code></td><td>X API v2 Python client</td></tr>
+<tr><td><code>praw</code></td><td>Reddit API Python wrapper</td></tr>
+<tr><td><code>requests</code></td><td>HTTP client for HN Algolia API</td></tr>
+<tr><td><code>pydantic</code></td><td>Data model validation and serialization</td></tr>
+<tr><td><code>pandas</code></td><td>CSV output and data manipulation</td></tr>
+<tr><td><code>python-dotenv</code></td><td>Environment variable management</td></tr>
+<tr><td><code>tenacity</code></td><td>Retry logic with exponential back-off</td></tr>
+<tr><td><code>loguru</code></td><td>Structured logging</td></tr>
+<tr><td><code>pytest</code> + <code>pytest-vcr</code></td><td>Testing with recorded API responses</td></tr>
+<tr><td><code>hypothesis</code></td><td>Property-based testing</td></tr>
+</tbody></table></div>
+<p style="color:var(--muted);font-size:13px;">Analysis-pipeline packages (spacy, scikit-learn, hdbscan, gensim, vaderSentiment, afinn, LLM client) are listed in the Analysis Pipeline Dependencies table above.</p>
+
+</div>
+</body>
+</html>

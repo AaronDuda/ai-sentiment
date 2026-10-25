@@ -1,0 +1,675 @@
+{
+  "pbtResults": {},
+  "executionHistory": {
+    "1.1 Create Python project layout and dependency management": [
+      {
+        "executionId": "d56e7560-d253-464f-9e97-e16b9d50c18d",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792015631741
+      },
+      {
+        "executionId": "d56e7560-d253-464f-9e97-e16b9d50c18d",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792015641883
+      },
+      {
+        "executionId": "d56e7560-d253-464f-9e97-e16b9d50c18d",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792015852997
+      }
+    ],
+    "1.2 Implement environment-based config loader": [
+      {
+        "executionId": "d56e7560-d253-464f-9e97-e16b9d50c18d",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792015631833
+      },
+      {
+        "executionId": "d56e7560-d253-464f-9e97-e16b9d50c18d",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792015856274
+      },
+      {
+        "executionId": "d56e7560-d253-464f-9e97-e16b9d50c18d",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792016018067
+      }
+    ],
+    "2.1 Implement pydantic models for the shared schema": [
+      {
+        "executionId": "d56e7560-d253-464f-9e97-e16b9d50c18d",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792015633596
+      },
+      {
+        "executionId": "d56e7560-d253-464f-9e97-e16b9d50c18d",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792015857318
+      },
+      {
+        "executionId": "d56e7560-d253-464f-9e97-e16b9d50c18d",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792016018801
+      }
+    ],
+    "2.2 Implement JobConfig validation rules": [
+      {
+        "executionId": "d56e7560-d253-464f-9e97-e16b9d50c18d",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792015633635
+      },
+      {
+        "executionId": "d56e7560-d253-464f-9e97-e16b9d50c18d",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792016024526
+      },
+      {
+        "executionId": "d56e7560-d253-464f-9e97-e16b9d50c18d",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792016239691
+      }
+    ],
+    "3.1 Implement timestamp and record_id utilities": [
+      {
+        "executionId": "d56e7560-d253-464f-9e97-e16b9d50c18d",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792015633688
+      },
+      {
+        "executionId": "d56e7560-d253-464f-9e97-e16b9d50c18d",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792016025972
+      },
+      {
+        "executionId": "d56e7560-d253-464f-9e97-e16b9d50c18d",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792016240568
+      }
+    ],
+    "3.2 Implement text cleaning and PII redaction": [
+      {
+        "executionId": "d56e7560-d253-464f-9e97-e16b9d50c18d",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792015633729
+      },
+      {
+        "executionId": "d56e7560-d253-464f-9e97-e16b9d50c18d",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792016026886
+      },
+      {
+        "executionId": "d56e7560-d253-464f-9e97-e16b9d50c18d",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792016238340
+      }
+    ],
+    "3.3 Implement platform-agnostic Post/Comment mapping": [
+      {
+        "executionId": "d56e7560-d253-464f-9e97-e16b9d50c18d",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792015633764
+      },
+      {
+        "executionId": "d56e7560-d253-464f-9e97-e16b9d50c18d",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792016252034
+      },
+      {
+        "executionId": "a879d588-7078-4a26-932d-32ed172987a5",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792545885783
+      },
+      {
+        "executionId": "a879d588-7078-4a26-932d-32ed172987a5",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792546153249
+      }
+    ],
+    "4.1 Implement JSONL, CSV, and SQLite writers": [
+      {
+        "executionId": "d56e7560-d253-464f-9e97-e16b9d50c18d",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792015633801
+      },
+      {
+        "executionId": "a879d588-7078-4a26-932d-32ed172987a5",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792546163873
+      },
+      {
+        "executionId": "a879d588-7078-4a26-932d-32ed172987a5",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792548052331
+      }
+    ],
+    "4.2 Implement dedup, manifest, and write-failure safety": [
+      {
+        "executionId": "d56e7560-d253-464f-9e97-e16b9d50c18d",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792015633837
+      },
+      {
+        "executionId": "a879d588-7078-4a26-932d-32ed172987a5",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792548055267
+      },
+      {
+        "executionId": "a879d588-7078-4a26-932d-32ed172987a5",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792548649026
+      }
+    ],
+    "5. Checkpoint — foundation": [
+      {
+        "executionId": "d56e7560-d253-464f-9e97-e16b9d50c18d",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792015633884
+      },
+      {
+        "executionId": "a879d588-7078-4a26-932d-32ed172987a5",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792548658439
+      }
+    ],
+    "6.1 Define the adapter interface": [
+      {
+        "executionId": "d56e7560-d253-464f-9e97-e16b9d50c18d",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792015633940
+      },
+      {
+        "executionId": "a879d588-7078-4a26-932d-32ed172987a5",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792548662668
+      },
+      {
+        "executionId": "a879d588-7078-4a26-932d-32ed172987a5",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792549844002
+      }
+    ],
+    "6.2 Implement Hacker News adapter (no auth)": [
+      {
+        "executionId": "d56e7560-d253-464f-9e97-e16b9d50c18d",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792015633979
+      },
+      {
+        "executionId": "a879d588-7078-4a26-932d-32ed172987a5",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792549848047
+      },
+      {
+        "executionId": "a879d588-7078-4a26-932d-32ed172987a5",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792551281569
+      }
+    ],
+    "6.4 Implement Reddit adapter (PRAW)": [
+      {
+        "executionId": "d56e7560-d253-464f-9e97-e16b9d50c18d",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792015634013
+      },
+      {
+        "executionId": "a879d588-7078-4a26-932d-32ed172987a5",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792549848981
+      },
+      {
+        "executionId": "a879d588-7078-4a26-932d-32ed172987a5",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792551282482
+      }
+    ],
+    "6.6 Implement YouTube adapter (Data API v3) with quota accounting": [
+      {
+        "executionId": "d56e7560-d253-464f-9e97-e16b9d50c18d",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792015634051
+      },
+      {
+        "executionId": "a879d588-7078-4a26-932d-32ed172987a5",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792549850401
+      },
+      {
+        "executionId": "a879d588-7078-4a26-932d-32ed172987a5",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792551283880
+      }
+    ],
+    "6.8 Implement X/Twitter adapter (API v2)": [
+      {
+        "executionId": "d56e7560-d253-464f-9e97-e16b9d50c18d",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792015634089
+      },
+      {
+        "executionId": "a879d588-7078-4a26-932d-32ed172987a5",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792549851848
+      },
+      {
+        "executionId": "a879d588-7078-4a26-932d-32ed172987a5",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792551284819
+      }
+    ],
+    "6.10 Implement LinkedIn adapter stub (disabled by default)": [
+      {
+        "executionId": "d56e7560-d253-464f-9e97-e16b9d50c18d",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792015634130
+      },
+      {
+        "executionId": "a879d588-7078-4a26-932d-32ed172987a5",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792549853181
+      },
+      {
+        "executionId": "a879d588-7078-4a26-932d-32ed172987a5",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792551286029
+      }
+    ],
+    "7. Checkpoint — adapters": [
+      {
+        "executionId": "d56e7560-d253-464f-9e97-e16b9d50c18d",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792015634171
+      },
+      {
+        "executionId": "a879d588-7078-4a26-932d-32ed172987a5",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792551290068
+      }
+    ],
+    "8.1 Implement Tier 1 (seed) and Tier 2 (browse) tagging": [
+      {
+        "executionId": "d56e7560-d253-464f-9e97-e16b9d50c18d",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792015634212
+      },
+      {
+        "executionId": "a879d588-7078-4a26-932d-32ed172987a5",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792551294449
+      },
+      {
+        "executionId": "a879d588-7078-4a26-932d-32ed172987a5",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792551464060
+      }
+    ],
+    "8.2 Implement Tier 3 snowball expansion with human-approval gate": [
+      {
+        "executionId": "d56e7560-d253-464f-9e97-e16b9d50c18d",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792015634248
+      },
+      {
+        "executionId": "a879d588-7078-4a26-932d-32ed172987a5",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792551464834
+      },
+      {
+        "executionId": "a879d588-7078-4a26-932d-32ed172987a5",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792608392829
+      }
+    ],
+    "9.1 Implement JobConfig-driven fan-out and caps enforcement": [
+      {
+        "executionId": "d56e7560-d253-464f-9e97-e16b9d50c18d",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792015634288
+      },
+      {
+        "executionId": "a879d588-7078-4a26-932d-32ed172987a5",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792608397185
+      },
+      {
+        "executionId": "a879d588-7078-4a26-932d-32ed172987a5",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792608615759
+      }
+    ],
+    "9.2 Implement per-adapter rate limiting": [
+      {
+        "executionId": "d56e7560-d253-464f-9e97-e16b9d50c18d",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792015634328
+      },
+      {
+        "executionId": "a879d588-7078-4a26-932d-32ed172987a5",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792608616704
+      },
+      {
+        "executionId": "a879d588-7078-4a26-932d-32ed172987a5",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792609171068
+      }
+    ],
+    "9.3 Implement retry/back-off and graceful degradation": [
+      {
+        "executionId": "d56e7560-d253-464f-9e97-e16b9d50c18d",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792015634364
+      },
+      {
+        "executionId": "a879d588-7078-4a26-932d-32ed172987a5",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792609171883
+      },
+      {
+        "executionId": "a879d588-7078-4a26-932d-32ed172987a5",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792609609111
+      }
+    ],
+    "9.4 Implement batch run outcome and referential-integrity / orphan reporting": [
+      {
+        "executionId": "d56e7560-d253-464f-9e97-e16b9d50c18d",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792015634404
+      },
+      {
+        "executionId": "a879d588-7078-4a26-932d-32ed172987a5",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792609609989
+      },
+      {
+        "executionId": "a879d588-7078-4a26-932d-32ed172987a5",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792609820495
+      }
+    ],
+    "10. Checkpoint — collection pipeline": [
+      {
+        "executionId": "d56e7560-d253-464f-9e97-e16b9d50c18d",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792015634448
+      },
+      {
+        "executionId": "a879d588-7078-4a26-932d-32ed172987a5",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792609823846
+      }
+    ],
+    "11.1 Implement Stage 1 deterministic pre-filter": [
+      {
+        "executionId": "d56e7560-d253-464f-9e97-e16b9d50c18d",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792015634486
+      },
+      {
+        "executionId": "a879d588-7078-4a26-932d-32ed172987a5",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792609829772
+      },
+      {
+        "executionId": "a879d588-7078-4a26-932d-32ed172987a5",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792610160284
+      }
+    ],
+    "11.2 Implement pluggable LLM gate provider (Stage 2)": [
+      {
+        "executionId": "d56e7560-d253-464f-9e97-e16b9d50c18d",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792015634526
+      },
+      {
+        "executionId": "a879d588-7078-4a26-932d-32ed172987a5",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792610161172
+      },
+      {
+        "executionId": "a879d588-7078-4a26-932d-32ed172987a5",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792610473415
+      }
+    ],
+    "11.3 Implement Stage 3 human-review sampler": [
+      {
+        "executionId": "d56e7560-d253-464f-9e97-e16b9d50c18d",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792015634575
+      },
+      {
+        "executionId": "a879d588-7078-4a26-932d-32ed172987a5",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792610474349
+      },
+      {
+        "executionId": "b071a493-92cc-4cbe-b7d0-4654dfef35e8",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792610598075
+      }
+    ],
+    "11.4 Implement Gate Report and non-destructive retention": [
+      {
+        "executionId": "d56e7560-d253-464f-9e97-e16b9d50c18d",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792015634649
+      },
+      {
+        "executionId": "b071a493-92cc-4cbe-b7d0-4654dfef35e8",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792610598844
+      }
+    ],
+    "12.1 Implement Phase 1 topic/evidence discovery": [
+      {
+        "executionId": "d56e7560-d253-464f-9e97-e16b9d50c18d",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792015634690
+      },
+      {
+        "executionId": "b071a493-92cc-4cbe-b7d0-4654dfef35e8",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792610726043
+      }
+    ],
+    "12.2 Implement Phase 2 sentiment reason scoring": [
+      {
+        "executionId": "d56e7560-d253-464f-9e97-e16b9d50c18d",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792015634743
+      },
+      {
+        "executionId": "b071a493-92cc-4cbe-b7d0-4654dfef35e8",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792610727461
+      }
+    ],
+    "12.3 Implement Phase 3 human-review CSV workflow": [
+      {
+        "executionId": "d56e7560-d253-464f-9e97-e16b9d50c18d",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792015634788
+      },
+      {
+        "executionId": "b071a493-92cc-4cbe-b7d0-4654dfef35e8",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792610728400
+      }
+    ],
+    "13. Checkpoint — gate and analysis": [
+      {
+        "executionId": "d56e7560-d253-464f-9e97-e16b9d50c18d",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792015634828
+      },
+      {
+        "executionId": "b071a493-92cc-4cbe-b7d0-4654dfef35e8",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792610731615
+      }
+    ],
+    "14.1 Scaffold the CDK (Python) app and stack": [
+      {
+        "executionId": "d56e7560-d253-464f-9e97-e16b9d50c18d",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792015634865
+      },
+      {
+        "executionId": "b071a493-92cc-4cbe-b7d0-4654dfef35e8",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792610839014
+      }
+    ],
+    "14.2 Define S3 bucket, Secrets Manager, and least-privilege IAM": [
+      {
+        "executionId": "d56e7560-d253-464f-9e97-e16b9d50c18d",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792015634901
+      },
+      {
+        "executionId": "b071a493-92cc-4cbe-b7d0-4654dfef35e8",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792610839951
+      }
+    ],
+    "14.3 Implement Collector Lambda and EventBridge schedule": [
+      {
+        "executionId": "d56e7560-d253-464f-9e97-e16b9d50c18d",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792015634939
+      },
+      {
+        "executionId": "b071a493-92cc-4cbe-b7d0-4654dfef35e8",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792610841347
+      }
+    ],
+    "14.4 Implement Reaper Lambda self-destruct logic": [
+      {
+        "executionId": "d56e7560-d253-464f-9e97-e16b9d50c18d",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792015634988
+      },
+      {
+        "executionId": "b071a493-92cc-4cbe-b7d0-4654dfef35e8",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792610842717
+      }
+    ],
+    "14.5 Implement manual destroy and confirmed force-delete path": [
+      {
+        "executionId": "d56e7560-d253-464f-9e97-e16b9d50c18d",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792015635032
+      },
+      {
+        "executionId": "b071a493-92cc-4cbe-b7d0-4654dfef35e8",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792610843500
+      }
+    ],
+    "15.1 Wire a single-keyword single-platform end-to-end run": [
+      {
+        "executionId": "d56e7560-d253-464f-9e97-e16b9d50c18d",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792015635071
+      },
+      {
+        "executionId": "b071a493-92cc-4cbe-b7d0-4654dfef35e8",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792610941223
+      }
+    ],
+    "16. Final checkpoint": [
+      {
+        "executionId": "d56e7560-d253-464f-9e97-e16b9d50c18d",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792015635111
+      },
+      {
+        "executionId": "b071a493-92cc-4cbe-b7d0-4654dfef35e8",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792610945485
+      }
+    ],
+    "1. Project scaffolding and configuration": [
+      {
+        "executionId": "d56e7560-d253-464f-9e97-e16b9d50c18d",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792016018125
+      }
+    ],
+    "2. Core data models (shared schema)": [
+      {
+        "executionId": "d56e7560-d253-464f-9e97-e16b9d50c18d",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792016239725
+      }
+    ],
+    "3. Normalization layer": [
+      {
+        "executionId": "a879d588-7078-4a26-932d-32ed172987a5",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792546153353
+      }
+    ],
+    "4. Storage layer": [
+      {
+        "executionId": "a879d588-7078-4a26-932d-32ed172987a5",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792548649215
+      }
+    ],
+    "6. Platform adapters": [
+      {
+        "executionId": "a879d588-7078-4a26-932d-32ed172987a5",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792551286127
+      }
+    ],
+    "8. Three-tier hybrid sampling": [
+      {
+        "executionId": "a879d588-7078-4a26-932d-32ed172987a5",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792608392979
+      }
+    ],
+    "9. Orchestrator": [
+      {
+        "executionId": "a879d588-7078-4a26-932d-32ed172987a5",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792609820555
+      }
+    ],
+    "11. Phase 0 Relevance & Opinion Gate": [
+      {
+        "executionId": "b071a493-92cc-4cbe-b7d0-4654dfef35e8",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792610599027
+      }
+    ],
+    "12. Post-collection deterministic NLP pipeline": [
+      {
+        "executionId": "b071a493-92cc-4cbe-b7d0-4654dfef35e8",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792610728556
+      }
+    ],
+    "14. AWS CDK infrastructure": [
+      {
+        "executionId": "b071a493-92cc-4cbe-b7d0-4654dfef35e8",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792610843593
+      }
+    ],
+    "15. Integration and end-to-end wiring": [
+      {
+        "executionId": "b071a493-92cc-4cbe-b7d0-4654dfef35e8",
+        "chatSessionId": "sess_cfdf458a-c942-4cb2-b38d-96a7a941950d",
+        "timestamp": 1792610941369
+      }
+    ]
+  }
+}

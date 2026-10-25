@@ -24,8 +24,6 @@ htmlcov/
 .env.*
 !.env.example
 
-# Collected output (research data)
-output/
 
 # AWS CDK
 cdk.out/

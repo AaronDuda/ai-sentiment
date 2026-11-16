@@ -18,7 +18,7 @@ __all__ = ["DeploymentConfig", "load_deployment_config"]
 class DeploymentConfig:
     """All knobs for the scheduled serverless batch pipeline (design table)."""
 
-    collect_schedule: str = "rate(4 hours)"      # COLLECT_SCHEDULE
+    collect_schedule: str = "cron(5 8 * * ? *)"   # COLLECT_SCHEDULE (daily, 5 min after the midnight-PT quota reset)
     reaper_schedule: str = "rate(1 day)"          # REAPER_SCHEDULE
     max_data_bytes: Optional[int] = None          # MAX_DATA_BYTES (primary)
     # Reaper record-count threshold. Defaults to 2,000,000 -- the production
@@ -51,7 +51,7 @@ def load_deployment_config(env: Optional[dict] = None) -> DeploymentConfig:
         else defaults.max_records
     )
     return DeploymentConfig(
-        collect_schedule=e.get("COLLECT_SCHEDULE", "rate(4 hours)"),
+        collect_schedule=e.get("COLLECT_SCHEDULE", "cron(5 8 * * ? *)"),
         reaper_schedule=e.get("REAPER_SCHEDULE", "rate(1 day)"),
         max_data_bytes=_int_or_none(e.get("MAX_DATA_BYTES")),
         max_records=max_records,

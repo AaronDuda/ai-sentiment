@@ -47,3 +47,6 @@ output_classified/*
 /_*.json
 *.part.gz
 .quarto/
+
+# Generated YouTube discovery registry seed files
+state_seed/

@@ -98,13 +98,17 @@ def build_stack(scope: Any, construct_id: str, config: DeploymentConfig, *, forc
                     "data center water usage,AI regulation"),
                 "REDDIT_USER_AGENT": os.environ.get("REDDIT_USER_AGENT",
                     "ai-sentiment-scraper/0.1 (research)"),
-                # Which platforms the collector runs. Reddit is omitted by
-                # default (its public .json is IP-blocked from AWS ranges).
-                "PLATFORMS": os.environ.get("PLATFORMS", "hackernews,youtube"),
+                # Which platforms the collector runs. YouTube only by default:
+                # Hacker News collection is stopped (existing HN data is kept;
+                # set PLATFORMS=hackernews,youtube to turn it back on), and
+                # Reddit is omitted (its public .json is IP-blocked from AWS).
+                "PLATFORMS": os.environ.get("PLATFORMS", "youtube"),
                 # Per-batch collection caps (collector).
-                "MAX_POSTS_PER_KEYWORD": os.environ.get("MAX_POSTS_PER_KEYWORD", "5"),
-                "MAX_COMMENTS_PER_POST": os.environ.get("MAX_COMMENTS_PER_POST", "200"),
-                "COMMENT_DEPTH": os.environ.get("COMMENT_DEPTH", "4"),
+                # Defaults match the values running in production (a "5" here
+                # would cap search-discovered posts at 5 per run).
+                "MAX_POSTS_PER_KEYWORD": os.environ.get("MAX_POSTS_PER_KEYWORD", "5000"),
+                "MAX_COMMENTS_PER_POST": os.environ.get("MAX_COMMENTS_PER_POST", "100"),
+                "COMMENT_DEPTH": os.environ.get("COMMENT_DEPTH", "2"),
                 "MAX_SEARCHES": os.environ.get("MAX_SEARCHES", "30"),
                 # YouTube stateless coverage-rotation knobs (collector). The
                 # sweep offset the handler derives per run uses SWEEP_INTERVAL
@@ -112,12 +116,65 @@ def build_stack(scope: Any, construct_id: str, config: DeploymentConfig, *, forc
                 # advances once per run; YT_WINDOWS_PER_RUN sets how many
                 # 100-unit searches each keyword issues; YT_YEAR_START is the
                 # earliest year swept.
-                "SWEEP_INTERVAL_HOURS": os.environ.get("SWEEP_INTERVAL_HOURS", "4"),
+                "SWEEP_INTERVAL_HOURS": os.environ.get("SWEEP_INTERVAL_HOURS", "1"),
                 "YT_WINDOWS_PER_RUN": os.environ.get("YT_WINDOWS_PER_RUN", "7"),
                 "YT_YEAR_START": os.environ.get("YT_YEAR_START", "2020"),
                 # Videos harvested per 100-unit search (full page = 50) to
                 # maximize unique posts discovered per unit of quota.
                 "YT_POSTS_PER_SEARCH": os.environ.get("YT_POSTS_PER_SEARCH", "50"),
+                # YouTube adaptive discovery (adapters/youtube_discovery.py):
+                # "adaptive" keeps a cross-run registry in S3 so every run
+                # collects only never-seen videos, plans searches over a facet
+                # catalog, and crawls channel uploads (1 unit per 50 videos);
+                # "legacy" restores the old stateless sweep (rollback switch).
+                "YT_DISCOVERY": os.environ.get("YT_DISCOVERY", "adaptive"),
+                # Ceilings on one run's work, across ALL queries (unlike
+                # YT_WINDOWS_PER_RUN, which was per keyword). They are set high:
+                # in burn mode the real limits are the day's quota and the time
+                # budget, and the run schedules its own follow-up when it stops.
+                "YT_SEARCHES_PER_RUN": os.environ.get("YT_SEARCHES_PER_RUN", "60"),
+                # Share of each run's quota AND time held for the channel crawl.
+                "YT_CHANNEL_SHARE": os.environ.get("YT_CHANNEL_SHARE", "0.7"),
+                "YT_CHANNEL_PAGES_PER_RUN": os.environ.get("YT_CHANNEL_PAGES_PER_RUN", "400"),
+                # Self-scheduling. The daily rule always fires once; each run
+                # then decides whether it needs more:
+                #   YT_PACING=burn   spend all of the day's remaining quota per run
+                #                    ("even" splits it over the expected runs)
+                #   YT_SELF_SCHEDULE 1 = schedule a follow-up while quota remains
+                #   YT_FOLLOWUP_DELAY_S  delay before the follow-up (default 1 hour)
+                #   YT_MIN_REMAINING stop chaining below this many unspent units
+                #   YT_MAX_RUNS_PER_DAY / YT_MAX_IDLE_RUNS  loop guards
+                #   YT_TIME_SAFETY_S stop collecting this long before the Lambda
+                #                    timeout so records + registry still get written
+                "YT_PACING": os.environ.get("YT_PACING", "burn"),
+                "YT_SELF_SCHEDULE": os.environ.get("YT_SELF_SCHEDULE", "1"),
+                "YT_FOLLOWUP_DELAY_S": os.environ.get("YT_FOLLOWUP_DELAY_S", "3600"),
+                "YT_MIN_REMAINING": os.environ.get("YT_MIN_REMAINING", "300"),
+                "YT_MAX_RUNS_PER_DAY": os.environ.get("YT_MAX_RUNS_PER_DAY", "24"),
+                "YT_MAX_IDLE_RUNS": os.environ.get("YT_MAX_IDLE_RUNS", "2"),
+                "YT_TIME_SAFETY_S": os.environ.get("YT_TIME_SAFETY_S", "150"),
+                "YT_PAGES_PER_CHANNEL": os.environ.get("YT_PAGES_PER_CHANNEL", "2"),
+                # 1 = fetch comments for channel-crawled videos (costs >=1 unit
+                # each); 0 = videos only, ~10x more videos per quota unit.
+                "YT_CRAWL_COMMENTS": os.environ.get("YT_CRAWL_COMMENTS", "1"),
+                # 1 = also use the built-in facet query catalog; 0 = KEYWORDS only.
+                "YT_USE_CATALOG": os.environ.get("YT_USE_CATALOG", "1"),
+                # Videos kept per publish year, from YT_YEAR_START to today
+                # (0 = no cap). Keeps the sample from piling up in recent years.
+                "YT_YEAR_CAP": os.environ.get("YT_YEAR_CAP", "1500"),
+                # 1 = spend an extra unit per comment thread on reply pages
+                # (the old behaviour; up to ~100 units/video). 0 = embedded
+                # replies only.
+                "YT_FETCH_EXTRA_REPLIES": os.environ.get("YT_FETCH_EXTRA_REPLIES", "0"),
+                "YT_RELEVANCE_LANGUAGE": os.environ.get("YT_RELEVANCE_LANGUAGE", "en"),
+                # Comment selection: "relevance" = the video's top comments
+                # first, "time" = newest first (same 1 unit per page either way).
+                "YT_COMMENT_ORDER": os.environ.get("YT_COMMENT_ORDER", "relevance"),
+                # 1 = don't spend a unit on commentThreads for videos that
+                # report commentCount == 0.
+                "YT_SKIP_EMPTY_COMMENTS": os.environ.get("YT_SKIP_EMPTY_COMMENTS", "1"),
+                # Optional fixed per-run quota slice (0 = use the YT_PACING rule).
+                "YT_RUN_QUOTA": os.environ.get("YT_RUN_QUOTA", "0"),
                 # HackerNews coverage knobs (collector). HN is free (no quota),
                 # so it sweeps a wide year range (2013..now) and harvests a full
                 # Algolia page of stories per date-window (default 50; the API
@@ -145,6 +202,18 @@ def build_stack(scope: Any, construct_id: str, config: DeploymentConfig, *, forc
 
             code = _lambda.Code.from_asset(asset_dir)
 
+            # Role EventBridge Scheduler assumes to re-invoke the collector for
+            # the one-time follow-up runs the collector schedules for itself. Its
+            # invoke permission is attached below, *after* the function exists, as
+            # a separate policy, so the function's env can reference the role ARN
+            # without a circular dependency.
+            scheduler_role = iam.Role(
+                self, "FollowUpSchedulerRole",
+                assumed_by=iam.ServicePrincipal("scheduler.amazonaws.com").with_conditions({
+                    "StringEquals": {"aws:SourceAccount": self.account},
+                }),
+            )
+
             collector = _lambda.Function(
                 self, "CollectorLambda",
                 runtime=_lambda.Runtime.PYTHON_3_12,
@@ -152,9 +221,48 @@ def build_stack(scope: Any, construct_id: str, config: DeploymentConfig, *, forc
                 code=code,
                 timeout=Duration.minutes(15),
                 memory_size=1024,
-                environment=dict(common_env),
+                environment={
+                    **common_env,
+                    "SELF_SCHEDULE_ROLE_ARN": scheduler_role.role_arn,
+                },
             )
-            bucket.grant_write(collector)
+            # Read AND write: the collector keeps its YouTube quota counter, volume
+            # counter, discovery registry and run lease in the bucket and must read
+            # them back. (The previous write-only grant made every read fail
+            # silently, so the quota counter never persisted between runs.)
+            bucket.grant_read_write(collector)
+
+            iam.Policy(
+                self, "FollowUpInvokePolicy",
+                roles=[scheduler_role],
+                statements=[iam.PolicyStatement(
+                    actions=["lambda:InvokeFunction"],
+                    resources=[collector.function_arn],
+                )],
+            )
+            # Self-scheduling: create/inspect/delete its own one-time schedules,
+            # hand the scheduler role to the Scheduler service, and check whether
+            # the Reaper has disabled the daily rule (which means: stop chaining).
+            collector.add_to_role_policy(iam.PolicyStatement(
+                actions=["scheduler:CreateSchedule", "scheduler:GetSchedule",
+                         "scheduler:DeleteSchedule"],
+                resources=[f"arn:aws:scheduler:{self.region}:{self.account}"
+                           f":schedule/default/yt-continue-*"],
+            ))
+            collector.add_to_role_policy(iam.PolicyStatement(
+                actions=["iam:PassRole"],
+                resources=[scheduler_role.role_arn],
+                conditions={"StringEquals": {
+                    "iam:PassedToService": "scheduler.amazonaws.com"}},
+            ))
+            collector.add_to_role_policy(iam.PolicyStatement(
+                actions=["events:ListRuleNamesByTarget"],
+                resources=["*"],  # this action does not support resource scoping
+            ))
+            collector.add_to_role_policy(iam.PolicyStatement(
+                actions=["events:DescribeRule"],
+                resources=[f"arn:aws:events:{self.region}:{self.account}:rule/*"],
+            ))
 
             collect_rule = events.Rule(
                 self, "CollectSchedule",

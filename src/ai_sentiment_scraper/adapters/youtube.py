@@ -42,6 +42,7 @@ loaded via :mod:`ai_sentiment_scraper.config` -- the key is never hardcoded.
 
 from __future__ import annotations
 
+import time
 from dataclasses import dataclass, field
 from typing import Any, Iterable, Iterator, Optional
 
@@ -50,6 +51,16 @@ from loguru import logger
 from ..models import DiscoveryTier, Platform
 from ..normalization import RawComment, RawPost
 from .base import AdapterContext, BaseAdapter, FetchedPost, PostRef
+from .youtube_discovery import (
+    SEARCH_ORDERS,
+    DiscoveryState,
+    build_queries,
+    is_relevant,
+    month_windows,
+    pick_channels,
+    plan_search_jobs,
+    uploads_playlist_id,
+)
 
 __all__ = [
     "DAILY_QUOTA_UNITS",
@@ -76,6 +87,9 @@ VIDEOS_LIST_COST = 1
 COMMENT_THREADS_LIST_COST = 1
 #: Cost of one ``comments.list`` page of replies.
 COMMENTS_LIST_COST = 1
+#: Cost of one ``playlistItems.list`` page (up to 50 video ids) -- the cheap way
+#: to enumerate a channel's uploads (adaptive discovery).
+PLAYLIST_ITEMS_COST = 1
 
 
 class QuotaExceededError(RuntimeError):
@@ -273,6 +287,38 @@ def build_client(api_key: Optional[str] = None) -> Any:
     return build("youtube", "v3", developerKey=api_key, cache_discovery=False)
 
 
+def _now() -> float:
+    """Wall-clock seconds; a seam so simulations can substitute a fake clock."""
+    return time.time()
+
+
+def _time_up(extras: dict[str, Any], key: str = "deadline_ts") -> bool:
+    """True once the epoch-seconds deadline in ``extras[key]`` has passed.
+
+    ``deadline_ts`` is the hard stop (the Lambda is about to time out);
+    ``search_deadline_ts`` is the earlier point where searching yields to the
+    channel crawl so the crawl is not starved of time. A missing key means "no
+    deadline".
+    """
+    deadline = extras.get(key)
+    return deadline is not None and _now() >= float(deadline)
+
+
+def _is_quota_error(exc: Exception) -> bool:
+    """Return whether ``exc`` is a YouTube ``quotaExceeded`` 403 (daily cap hit)."""
+    status = getattr(exc, "status_code", None)
+    if status is None:
+        status = getattr(getattr(exc, "resp", None), "status", None)
+    try:
+        status = int(status) if status is not None else None
+    except (TypeError, ValueError):
+        status = None
+    if status != 403:
+        return False
+    text = f"{getattr(exc, 'reason', '')} {getattr(exc, 'content', '')} {exc}".lower()
+    return "quotaexceeded" in text or "dailylimitexceeded" in text
+
+
 def _is_comments_disabled_error(exc: Exception) -> bool:
     """Return whether ``exc`` is the YouTube "comments disabled" 403 error.
 
@@ -369,6 +415,9 @@ class YouTubeAdapter(BaseAdapter):
         """
         budget = self._budget(context)
         extras = getattr(context, "extras", {}) or {}
+        if extras.get("discovery") == "adaptive":
+            yield from self._search_posts_adaptive(keywords, context, budget, extras)
+            return
         sweep = _resolve_sweep(extras)
         # Sweep each keyword across this run's rotating slice of month-windows
         # and orderings (see _resolve_sweep). The slice is chosen per run from a
@@ -436,6 +485,12 @@ class YouTubeAdapter(BaseAdapter):
         budget = self._budget(context)
         extras = getattr(context, "extras", {}) or {}
 
+        if extras.get("discovery") == "adaptive":
+            # Adaptive mode replaces the generic mostPopular chart (off-topic for
+            # an AI corpus) with a cheap crawl of channels known to cover AI.
+            yield from self._crawl_channels(context, budget, extras)
+            return
+
         explicit_ids = extras.get("video_ids")
         if explicit_ids:
             sample_method = str(extras.get("sample_method", "channel_browse"))
@@ -464,6 +519,244 @@ class YouTubeAdapter(BaseAdapter):
                 sample_method=sample_method,
                 keyword_match=[],
             )
+
+    # -- adaptive discovery (cross-run state, planned searches, channel crawl) --
+
+    def _search_posts_adaptive(
+        self,
+        keywords: list[str],
+        context: AdapterContext,
+        budget: QuotaBudget,
+        extras: dict[str, Any],
+    ) -> Iterator[FetchedPost]:
+        """Run this run's planned searches; collect only videos never seen before.
+
+        ``extras["state"]`` is the :class:`DiscoveryState` loaded by the caller
+        (and saved by it after the run). Per search: reserve 100 units, drop every
+        id already in ``state.seen``, fetch metadata and comments only for the new
+        ones, and log the search's yield so the planner can refine productive
+        windows and retire exhausted queries. Searches stop once the remaining
+        quota would dip below ``crawl_reserve_units`` so the cheap channel crawl
+        always has budget left.
+        """
+        state: DiscoveryState = extras["state"]
+        queries = build_queries(
+            keywords,
+            extras.get("extra_queries") or [],
+            use_catalog=bool(extras.get("use_catalog", True)),
+        )
+        year_start = int(extras.get("year_start", DEFAULT_START_YEAR))
+        year_end = extras.get("year_end")
+        windows = month_windows(year_start, int(year_end) if year_end else None)
+        # Per-year balancing: a year holding ``year_cap`` collected videos is
+        # closed (0 = no cap), and the study range starts at ``year_start``.
+        year_cap = int(extras.get("year_cap", 0))
+        year_min = int(extras.get("year_start", DEFAULT_START_YEAR))
+        jobs = plan_search_jobs(
+            queries,
+            windows,
+            extras.get("orders") or SEARCH_ORDERS,
+            state,
+            int(extras.get("searches_per_run", 12)),
+            int(extras.get("sweep_offset", 0)),
+            year_cap=year_cap,
+            year_min=year_min,
+        )
+        # Hold back quota for the channel crawl, but never more than the crawl can
+        # realistically spend (pages it will fetch x units per page). With a small
+        # channel pool the unused reserve would otherwise starve the searches.
+        crawl_pages = int(extras.get("channel_pages_per_run", 20))
+        est_crawl = len(
+            pick_channels(state, crawl_pages, int(extras.get("sweep_offset", 0)))
+        ) * max(1, int(extras.get("pages_per_channel", 2))) * int(
+            extras.get("crawl_units_per_page", 20)
+        )
+        reserve = min(int(extras.get("crawl_reserve_units", 0)), est_crawl)
+        logger.info(
+            "YouTube adaptive search: {n} planned job(s), {q} queries, "
+            "{s} videos already seen.",
+            n=len(jobs), q=len(queries), s=len(state.seen),
+        )
+
+        for job in jobs:
+            if _time_up(extras, "deadline_ts") or _time_up(extras, "search_deadline_ts"):
+                # Out of time (not quota): planned searches remain, so a
+                # follow-up run is worthwhile.
+                state.time_cutoff = True
+                logger.info("YouTube search stopped: time budget used up.")
+                return
+            if budget.remaining < SEARCH_LIST_COST + reserve:
+                logger.info(
+                    "YouTube search stopped: {rem} units left, {res} reserved for "
+                    "the channel crawl.",
+                    rem=budget.remaining, res=reserve,
+                )
+                return
+            budget.reserve(SEARCH_LIST_COST)
+            try:
+                ids = self._search_video_ids(
+                    job.query, context,
+                    published_after=job.after, published_before=job.before,
+                    order=job.order,
+                )
+            except Exception as exc:  # noqa: BLE001
+                if _is_quota_error(exc):
+                    logger.warning("YouTube quotaExceeded during search; stopping.")
+                    return
+                raise
+            new_ids = [v for v in dict.fromkeys(ids) if v not in state.seen]
+            state.record_search(job, total=len(ids), new=len(new_ids))
+            if not new_ids:
+                continue
+            for item in self._videos_list(new_ids, budget):
+                if _time_up(extras, "deadline_ts"):
+                    # Hard stop mid-batch. Unprocessed videos were never marked
+                    # seen, so the next run picks them up again.
+                    state.time_cutoff = True
+                    return
+                raw_post = self._build_raw_post(item)
+                if raw_post is None:
+                    continue
+                video_id = str(raw_post["native_id"])
+                if video_id in state.seen:
+                    continue  # appeared twice in this run
+                year = (raw_post.get("published_at") or "")[:4]
+                if not state.year_open(year, cap=year_cap, year_min=year_min):
+                    continue  # year already full (or out of range); not marked seen
+                raw_comments = self._collect_comments(raw_post, context, budget, extras)
+                state.mark_seen(video_id)
+                state.count_video(year)
+                state.count_comments(raw_comments)
+                state.channel_hit(raw_post.get("author_id"))
+                yield FetchedPost(
+                    raw_post=raw_post,
+                    raw_comments=raw_comments,
+                    discovery_tier=DiscoveryTier.SEED,
+                    sample_method=f"keyword_search:{job.label}",
+                    keyword_match=[job.query],
+                )
+
+    def _crawl_channels(
+        self,
+        context: AdapterContext,
+        budget: QuotaBudget,
+        extras: dict[str, Any],
+    ) -> Iterator[FetchedPost]:
+        """Cheaply enumerate uploads of channels that keep producing AI videos.
+
+        ``playlistItems.list`` on a channel's uploads playlist returns 50 video
+        ids for 1 unit (search: 100 units for the same 50). Unseen ids are
+        enriched with ``videos.list`` (1 unit per 50), filtered by
+        :func:`is_relevant`, and only the relevant ones get comments. Each channel
+        keeps a ``cursor`` in state so later runs go deeper into its history.
+        Records are emitted as ``discovery_tier=browse`` with
+        ``sample_method="channel_crawl"``.
+        """
+        state: DiscoveryState = extras["state"]
+        page_cap = int(extras.get("channel_pages_per_run", 20))
+        per_channel = max(1, int(extras.get("pages_per_channel", 2)))
+        if page_cap <= 0:
+            return
+        picks = pick_channels(state, page_cap, int(extras.get("sweep_offset", 0)))
+        logger.info(
+            "YouTube channel crawl: {n} channel(s) picked, {p} page budget, "
+            "{rem} units remain.",
+            n=len(picks), p=page_cap, rem=budget.remaining,
+        )
+
+        year_cap = int(extras.get("year_cap", 0))
+        year_min = int(extras.get("year_start", DEFAULT_START_YEAR))
+        pages = 0
+        for channel_id in picks:
+            info = state.channels[channel_id]
+            playlist_id = uploads_playlist_id(channel_id)
+            # Pages this channel may use this run. A page whose relevant videos
+            # were all skipped because their years are full is refunded, so the
+            # crawl keeps paging toward older uploads instead of stalling on the
+            # newest ones (bounded overall by ``page_cap``).
+            allowance = per_channel
+            while allowance > 0:
+                if pages >= page_cap or info.get("done"):
+                    break
+                if _time_up(extras, "deadline_ts"):
+                    state.time_cutoff = True
+                    logger.info("YouTube channel crawl stopped: time budget used up.")
+                    return
+                if not budget.can_afford(PLAYLIST_ITEMS_COST + VIDEOS_LIST_COST):
+                    logger.info("YouTube channel crawl stopped: quota exhausted.")
+                    return
+                allowance -= 1
+                budget.reserve(PLAYLIST_ITEMS_COST)
+                params: dict[str, Any] = {
+                    "part": "contentDetails",
+                    "playlistId": playlist_id,
+                    "maxResults": 50,
+                }
+                if info.get("cursor"):
+                    params["pageToken"] = info["cursor"]
+                try:
+                    response = self._client.playlistItems().list(**params).execute()
+                except Exception as exc:  # noqa: BLE001
+                    if _is_quota_error(exc):
+                        logger.warning("YouTube quotaExceeded during crawl; stopping.")
+                        return
+                    # Deleted/terminated channel, private uploads, stale token...
+                    info["done"] = True
+                    info["error"] = str(exc)[:120]
+                    break
+                pages += 1
+                ids = [
+                    (it.get("contentDetails") or {}).get("videoId")
+                    for it in response.get("items", [])
+                ]
+                ids = [v for v in dict.fromkeys(ids) if v]
+                info["scanned"] = int(info.get("scanned", 0)) + len(ids)
+                info["cursor"] = response.get("nextPageToken")
+                if not info["cursor"]:
+                    info["done"] = True
+
+                unseen = [v for v in ids if v not in state.seen]
+                if not unseen:
+                    continue
+                kept = year_blocked = 0
+                for item in self._videos_list(unseen, budget):
+                    if _time_up(extras, "deadline_ts"):
+                        state.time_cutoff = True
+                        return
+                    if not is_relevant(item):
+                        continue
+                    raw_post = self._build_raw_post(item)
+                    if raw_post is None:
+                        continue
+                    video_id = str(raw_post["native_id"])
+                    if video_id in state.seen:
+                        continue
+                    year = (raw_post.get("published_at") or "")[:4]
+                    if not state.year_open(year, cap=year_cap, year_min=year_min):
+                        year_blocked += 1  # year full / out of range: skip
+                        continue
+                    # Comments cost >= 1 unit per video, versus ~0.04 units to find
+                    # a video here, so they dominate the crawl's spend. With
+                    # ``crawl_comments`` off, crawled videos are stored without
+                    # comments (a far higher videos-per-unit rate).
+                    raw_comments = (
+                        self._collect_comments(raw_post, context, budget, extras)
+                        if extras.get("crawl_comments", True) else []
+                    )
+                    state.mark_seen(video_id)
+                    state.count_video(year)
+                    state.count_comments(raw_comments)
+                    info["rel"] = int(info.get("rel", 0)) + 1
+                    kept += 1
+                    yield FetchedPost(
+                        raw_post=raw_post,
+                        raw_comments=raw_comments,
+                        discovery_tier=DiscoveryTier.BROWSE,
+                        sample_method="channel_crawl",
+                        keyword_match=[],
+                    )
+                if kept == 0 and year_blocked > 0:
+                    allowance += 1  # nothing usable here only because years are full
 
     # -- comment threads ----------------------------------------------------
 
@@ -533,6 +826,9 @@ class YouTubeAdapter(BaseAdapter):
             params["publishedBefore"] = published_before
         if order:
             params["order"] = order
+        language = extras.get("relevance_language")
+        if language:
+            params["relevanceLanguage"] = str(language)
         response = self._client.search().list(**params).execute()
         ids: list[str] = []
         for item in response.get("items", []):
@@ -586,6 +882,27 @@ class YouTubeAdapter(BaseAdapter):
         response = self._client.videos().list(**kwargs).execute()
         return list(response.get("items", []))
 
+    def _collect_comments(
+        self,
+        raw_post: RawPost,
+        context: AdapterContext,
+        budget: QuotaBudget,
+        extras: dict[str, Any],
+    ) -> list[RawComment]:
+        """Fetch a video's comments, skipping the call when it would be wasted.
+
+        ``videos.list`` already reported the video's ``commentCount`` for free; a
+        count of exactly 0 means the 1-unit ``commentThreads.list`` call can only
+        return nothing. A *missing* count (e.g. comments disabled) is not skipped
+        here, because absence is not proof there are no comments.
+        Disable with ``extras["skip_empty_comments"] = False``.
+        """
+        if extras.get("skip_empty_comments", True) and raw_post.get("comment_count") == 0:
+            return []
+        return list(
+            self._fetch_comments_for_video(str(raw_post["native_id"]), context, budget)
+        )
+
     def _fetch_comments_for_video(
         self,
         video_id: str,
@@ -621,7 +938,10 @@ class YouTubeAdapter(BaseAdapter):
                 return
             budget.reserve(COMMENT_THREADS_LIST_COST)
             try:
-                response = self._comment_threads_page(video_id, page_token)
+                response = self._comment_threads_page(
+                    video_id, page_token,
+                    order=(getattr(context, "extras", {}) or {}).get("comment_order"),
+                )
             except Exception as exc:  # noqa: BLE001 - classify then re-raise
                 if _is_comments_disabled_error(exc):
                     logger.info(
@@ -684,7 +1004,14 @@ class YouTubeAdapter(BaseAdapter):
                 yield raw
 
         total = thread.get("snippet", {}).get("totalReplyCount", 0) or 0
-        if total > len(embedded) and parent_id and budget.can_afford(
+        # ``fetch_extra_replies`` (default True = legacy behaviour) gates the extra
+        # 1-unit comments.list call per thread. Adaptive runs turn it off: replies
+        # embedded in the thread are still kept for free, but a 100-comment page
+        # would otherwise cost up to 100 additional units per video.
+        extra_replies = bool(
+            (getattr(context, "extras", {}) or {}).get("fetch_extra_replies", True)
+        )
+        if extra_replies and total > len(embedded) and parent_id and budget.can_afford(
             COMMENTS_LIST_COST
         ):
             budget.reserve(COMMENTS_LIST_COST)
@@ -706,15 +1033,26 @@ class YouTubeAdapter(BaseAdapter):
                     yield raw
 
     def _comment_threads_page(
-        self, video_id: str, page_token: Optional[str]
+        self,
+        video_id: str,
+        page_token: Optional[str],
+        order: Optional[str] = None,
     ) -> dict:
-        """Issue one ``commentThreads.list`` page request."""
+        """Issue one ``commentThreads.list`` page request.
+
+        ``order`` is ``"relevance"`` (top comments first) or ``"time"`` (newest
+        first). ``None`` omits the parameter and keeps the API default (newest
+        first), so callers that never set it behave exactly as before. Both
+        orderings cost the same 1 unit per page.
+        """
         kwargs: dict[str, Any] = {
             "part": "snippet,replies",
             "videoId": video_id,
             "maxResults": 100,
             "textFormat": "plainText",
         }
+        if order in ("relevance", "time"):
+            kwargs["order"] = order
         if page_token:
             kwargs["pageToken"] = page_token
         return self._client.commentThreads().list(**kwargs).execute()

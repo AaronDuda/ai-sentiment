@@ -21,7 +21,10 @@ class DeploymentConfig:
     collect_schedule: str = "rate(4 hours)"      # COLLECT_SCHEDULE
     reaper_schedule: str = "rate(1 day)"          # REAPER_SCHEDULE
     max_data_bytes: Optional[int] = None          # MAX_DATA_BYTES (primary)
-    max_records: Optional[int] = None             # MAX_RECORDS (primary)
+    # Reaper record-count threshold. Defaults to 2,000,000 -- the production
+    # value -- so a bare ``cdk deploy`` reproduces the running config instead of
+    # resetting the cap. Override via the MAX_RECORDS env var.
+    max_records: Optional[int] = 2_000_000        # MAX_RECORDS (primary)
     max_days: int = 30                            # MAX_DAYS (backstop)
     notify_email: Optional[str] = None            # NOTIFY_EMAIL
     s3_bucket_name: Optional[str] = None          # S3_BUCKET_NAME (retained)
@@ -34,13 +37,24 @@ def _int_or_none(v: Optional[str]) -> Optional[int]:
 
 
 def load_deployment_config(env: Optional[dict] = None) -> DeploymentConfig:
-    """Build a :class:`DeploymentConfig` from environment variables."""
+    """Build a :class:`DeploymentConfig` from environment variables.
+
+    An unset ``MAX_RECORDS`` falls back to the dataclass default (the
+    production 2,000,000 cap) rather than ``None`` so a bare ``cdk deploy``
+    reproduces the running threshold; set ``MAX_RECORDS`` to override it.
+    """
     e = env if env is not None else os.environ
+    defaults = DeploymentConfig()
+    max_records = (
+        _int_or_none(e["MAX_RECORDS"])
+        if "MAX_RECORDS" in e and str(e.get("MAX_RECORDS")).strip()
+        else defaults.max_records
+    )
     return DeploymentConfig(
         collect_schedule=e.get("COLLECT_SCHEDULE", "rate(4 hours)"),
         reaper_schedule=e.get("REAPER_SCHEDULE", "rate(1 day)"),
         max_data_bytes=_int_or_none(e.get("MAX_DATA_BYTES")),
-        max_records=_int_or_none(e.get("MAX_RECORDS")),
+        max_records=max_records,
         max_days=int(e.get("MAX_DAYS", "30")),
         notify_email=e.get("NOTIFY_EMAIL") or None,
         s3_bucket_name=e.get("S3_BUCKET_NAME") or None,

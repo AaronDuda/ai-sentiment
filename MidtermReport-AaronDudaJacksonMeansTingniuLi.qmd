@@ -1,0 +1,156 @@
+---
+title: "How Do People Feel About AI?"
+subtitle: "Aaron Duda, Jackson Means, Tingniu Li"
+format:
+  pdf:
+    toc: false
+    number-sections: true
+    fig-pos: "H"
+    geometry: margin=1in
+editor: visual
+bibliography: references.bib
+execute:
+  echo: false
+  warning: false
+  message: false
+---
+
+# Abstract
+
+Our project investigates how public sentiment about artificial intelligence (AI) has changed over the past decade, and what reasons people give for the opinions they hold. AI is among the defining technological developments of the 21st century and has become a central topic of debate among governments, businesses, and individuals. To study this at scale, we have assembled a corpus of public posts and comments and are building an automated pipeline that (1) scrapes the content, (2) classifies each item into one of five AI-opinion categories, (3) extracts short natural-language phrases describing why each opinion is held, and (4) will group those phrases into a small set of interpretable "umbrella" reason categories for a final temporal analysis. Our primary data source is YouTube, chosen to represent a broad, general audience; we use Hacker News as a technical-community control against which to compare the YouTube signal. As of this midterm report we have completed data collection, opinion classification, and reason-phrase extraction over a corpus of 97,690 comments and 4,022 posts spanning 2013--2026. The reason-clustering and the final year-by-year sentiment analysis are in progress and not yet reported here. Early, preliminary inspection of the classified data suggests that opinion-bearing discussion grew sharply after late 2022 and that the proportion of negative opinions may be increasing over time; these observations are not yet validated and should be treated as directional only. This report focuses on the pipeline we have built and the data it has produced so far.
+
+# Introduction
+
+It goes without saying that artificial intelligence (AI) is among the greatest technological advancements of the 21st century. Much like the industrial revolution, AI technologies are changing the way people work, driving innovation at unprecedented speeds, and at the same time raising major causes for concern. This project seeks to address one of the many questions that will ultimately determine what place AI will have in the future of society:
+
+> *"How do people feel about AI?"*
+
+This question is critical because in a world where public opinion drives the decisions of governments and shapes the behavior of businesses seeking to profit from AI, that opinion can be the kindling for AI innovation or the force that chokes it. There is no way to answer such a broad question directly, so we scope it to a more tractable one:
+
+> *"Given a large sample of historical social-media data, how have people's opinions about AI changed from the early 2010s to the present day, and what reasons underlie those opinions?"*
+
+**Data sources.** Our primary data source is YouTube, one of the largest social-media platforms in the world which is able to offer us a great spread of opinions. To better interpret the YouTube signal, we also collect from Hacker News as a control group. Comparing the two lets us ask whether a trend we observe on YouTube is a broad public phenomenon or can only be implied about the YouTube community. Both sources are freely accessible, which supports reproducibility.
+
+**Gap in knowledge.** Public polling on AI exists, but they rarely capture the reasons behind an opinion in the respondent's own words, and they cannot be run retroactively over a decade of discourse. Mining naturally occurring online text offers a way to recover both the sentiment and its stated justifications at scale and over time.
+
+**Approach.** Our method proceeds in five stages:
+
+1.  **Collect** posts and comments from YouTube and Hacker News.
+2.  **Clean and classify** each comment and post and classify what kind of AI opinion is expressed.
+3.  **Extract reasons** describing why the opinion is held.
+4.  **Cluster** the reason phrases into a small, interpretable set of umbrella categories.
+5.  **Analyze over time**, organizing the data chronologically to examine how overall sentiment and prevalent reasons differ across years, comparing YouTube against the Hacker News control.
+
+# Methods
+
+## Data and collection
+
+Our raw data are public posts and comments collected from two platforms. For YouTube we query the public Data API for AI-related content and collect the matching videos (treated as "posts") and their comment threads. For Hacker News, we use the public Algolia search API to collect matching stories (posts) and their comment trees. Collection is keyword-driven, seeded with terms such as *artificial intelligence*, and is designed to run periodically so that the corpus can be refreshed.
+
+Each collected record is stored as a single JSON line with a common schema regardless of source. The fields most relevant to this report are: a stable `record_id`; the `platform`; the author text (`title` and/or `body`); the author identity; the publication timestamp (`published_at`); engagement counts; and, for comments, the `post_record_id` linking a comment to its parent post. The complete raw platform payload is retained alongside the normalized fields so that no source information is lost.
+
+As of this report we have collected **97,690 comments** (77,650 from YouTube; 20,040 from the Hacker News control) and **4,022 posts** (3,866 from YouTube; 156 from Hacker News), with publication dates spanning **2013 to 2026**. Collection is ongoing and these totals will grow.
+
+## Pipeline overview
+
+Figure @fig-workflow summarizes the end-to-end workflow we are building. The pipeline is a sequence of deterministic data-processing steps interleaved with three uses of large language models (LLMs): an opinion classifier, a reason-phrase extractor, and an embedding/clustering stage. Stages 1--3 are complete; stage 4 (clustering) is implemented and running; stage 5 (temporal comparison) is not yet done.
+
+![**Project workflow.** Data flows left to right through five stages. Stage 1 collects raw posts and comments from YouTube and the Hacker News control. Stage 2 cleans the text and uses an LLM gate to assign each item one of five AI-opinion categories. Stage 3 keeps only opinion-bearing items and extracts short free-text reason phrases. Stage 4 embeds those phrases and clusters them into a small set of umbrella reason categories (in progress). Stage 5 will aggregate sentiment and reasons by year and compare YouTube against the control (not yet done).](output_classified/plots/workflow.png){#fig-workflow width="100%"}
+
+## Pre-processing and opinion classification
+
+Each record's primary text is normalized before analysis. We repair character-encoding corruption so that punctuation and non-English characters render correctly, and we strip bulky raw payload fields from the text that is sent to the classifier to control token cost.
+
+Every item is then classified by Typesafe AI, a Reinforcement Learning for Calibrated Decisions (RLCD) model, into exactly one of five categories:
+
+| Category         | Meaning                                  |
+|------------------|------------------------------------------|
+| `YES`            | Expresses a positive opinion about AI    |
+| `NO`             | Expresses a negative opinion about AI    |
+| `DEPENDS`        | Conditionally positive / mixed opinion   |
+| `UNSURE`         | Discusses AI but the author is undecided |
+| `NOT_APPLICABLE` | Does not express an AI opinion           |
+
+: Opinion categories assigned to every collected item.
+
+The `NOT_APPLICABLE` label turned out to be essential. Our results show that most comments under AI-related videos are off-topic, so obtain relevant data was actually more challenging than we anticipated.
+
+## Reason-phrase extraction
+
+We then process only the opinion-bearing items (those not labeled `NOT_APPLICABLE`). For each item, a lightweight LLM (Amazon Nova Micro, accessed through Amazon Bedrock) is prompted to return a short array of 1 to 4 natural-language phrases that capture the author's position---for example, *"fear of job loss"*, *"improves medical diagnosis"*, or *"distrust of big tech"*. For comments we also supply the parent post's title and a short snippet as context, so the model can interpret replies correctly.
+
+To keep this stage inexpensive and robust at the scale of tens of thousands of items, we batch many records into each model call, request strict JSON output, cap the output length, and run several requests in parallel. We first ran this stage in a single-word configuration and then in the current short-phrase configuration, because the phrase form retains far more of the author's actual reasoning. We have completed phrase extraction over the full opinion-bearing corpus.
+
+## Clustering reasons into umbrella categories (not finished)
+
+Short phrases are expressive but highly varied. Currently we have tens of thousands of distinct strings, so we are clustering them into a small, interpretable set of "umbrella" reason categories.
+
+Using Amazon Titan Text Embeddings, we derive umbrella categories using *k*-means clustering. We are targeting at most 20 clusters plus a single "other" bucket for niche reasons.
+
+## Work remaining
+
+- Validate the opinion classifier against a human-labeled sample to calibrate the category counts.
+- Finish embedding and clustering the reason phrases and finalize the umbrella categories and their labels.
+- Produce the year-by-year analysis of sentiment and of umbrella reasons, comparing YouTube against the Hacker News control.
+- Generate nice visuals for the final report
+
+# Results (Preliminary EDA)
+
+## Composition of the corpus
+
+Figure @fig-pie shows the distribution of the five opinion categories across the full comment corpus and separately for YouTube and the Hacker News control. `NOT_APPLICABLE` dominates every panel, accounting for 78.1% of all comments (76,316 of 97,690). Among the opinion-bearing comments, `NO` is the largest opinion category (13,156; 13.5% of the total), followed by `YES` (5,590; 5.7%), `DEPENDS` (1,873; 1.9%), and `UNSURE` (755; 0.8%). As a first look at the control comparison, Hacker News carries a somewhat higher share of `DEPENDS` (3.9% vs. 1.4% on YouTube).
+
+![**Opinion category composition of the comment corpus (preliminary).** Each pie shows the share of the five categories (YES, NO, DEPENDS, UNSURE, NOT_APPLICABLE) for all platforms combined (left), the Hacker News control (center), and YouTube (right). Slice sizes are proportions of the comments in that panel.](output_classified/plots/category_pie.png){#fig-pie width="100%"}
+
+## Apparent growth and shift over time
+
+Figure @fig-year shows opinion-bearing comments per year, and Figure @fig-yearnorm shows the same data as a within-year composition with `NOT_APPLICABLE` removed. Two patterns are *apparent* in the current data. First, the volume of opinion-bearing comments appears to grow by more than an order of magnitude over the study window, from a few dozen per year in 2014--2015 to thousands per year from 2022 onward. Second, the balance of opinion appears to shift toward the negative: among opinion-bearing comments, the `NO` share is around 30--45% in the 2015--2021 period and higher (around 60--67%) in 2022--2026 (Table @tbl-trend). Low-sample early years and possible platform-algorithm effects could influence the apparent trend, and we have not yet separated the YouTube trend from the control.
+
+| Year |  YES |   NO | DEPENDS | UNSURE | NO share of opinions |
+|-----:|-----:|-----:|--------:|-------:|---------------------:|
+| 2015 |   18 |   13 |      10 |      1 |                31.0% |
+| 2018 |   52 |   80 |      20 |     14 |                48.2% |
+| 2021 |  176 |  194 |      66 |     23 |                42.3% |
+| 2022 |  780 | 1625 |     223 |    112 |                59.3% |
+| 2023 | 1206 | 3026 |     357 |    141 |                64.0% |
+| 2026 | 1781 | 5539 |     677 |    273 |                67.0% |
+
+: Opinion-bearing comment counts and the negative share for selected years (preliminary). The negative share is NO divided by the sum of YES, NO, DEPENDS, and UNSURE for that year. 2026 reflects a partial year of collection.
+
+![**Opinion categories by year, raw counts (preliminary).** Stacked bars show the number of comments in each opinion category per year from 2013 to 2026, split into all platforms, the Hacker News control, and YouTube. Years with very small samples are greyed out.](output_classified/plots/categories_by_year.png){#fig-year width="100%"}
+
+![**Opinion composition by year, normalized to opinion-bearing comments (preliminary).** The same data as Figure @fig-year with NOT_APPLICABLE removed and each year rescaled to 100%, so the bars show the relative mix of YES, NO, DEPENDS, and UNSURE within each year's opinionated comments.](output_classified/plots/categories_by_year_opinion_normalized.png){#fig-yearnorm width="100%"}
+
+## Posts
+
+Figure @fig-postspie and Figure @fig-postsyear show the analogous breakdowns for posts (videos and stories) rather than comments. Posts are far fewer (4,022 total). In the current data, opinion-bearing posts skew somewhat more positive than comments (`YES` 700 vs. `NO` 433), which we will examine further once the pipeline is complete.
+
+![**Opinion category composition of the post corpus (preliminary).** As in Figure @fig-pie, but for posts rather than comments.](output_classified/plots/posts_category_pie.png){#fig-postspie width="85%"}
+
+![**Post opinion categories by year, raw counts (preliminary).** Stacked bars of post counts per opinion category per year.](output_classified/plots/posts_categories_by_year.png){#fig-postsyear width="100%"}
+
+## Reason extraction output
+
+The reason-extraction stage produces phrases that are considerably richer than single-word topics. For example, negative comments yield reasons such as *"neural net limitations"*, *"lack of world model"*, and *"gap in theory-practice"*; positive comments yield *"language processing"*, *"cheaper computing resources"*, and *"automated search"*; and mixed (`DEPENDS`) comments yield *"human-level thought"* and *"reasoning vs. intelligence."* These phrases are the input to the clustering stage. A figure of reason categories by year is planned for the final report.
+
+# Discussion (Preliminary)
+
+The dominance of `NOT_APPLICABLE` (Figure @fig-pie) is itself a useful finding and was suprising to us. One thing that may be interesting to take a look at would be whether if we can see if percentage of `NOT_APPLICABLE` comments/posts is different depending on the year. We expect to find a positive correlation with time and we will share our findings in the final report.
+
+The apparent temporal patterns (Figures @fig-year, @fig-yearnorm; Table @tbl-trend) are promising. The surge in opinion-bearing discussion after 2022 lines up with the moment capable chat assistants reached the general public, and the apparent rise in the negative share is consistent with a broadening audience reacting to AI's concrete effects. We are surprised to see that we have such a clear negative correlation, but this could be caused by sample bias, YouTube platform bias (as discussed previously), or something else. We need to explore this before making any definitive claims.
+
+The feature that will distinguish our final results from a plain sentiment tracker is the reason analysis. Being able to say not only *that* negativity may be rising but *which* concerns rise with it---job displacement, data-center and environmental costs, trust in companies, and so on---is the analysis the clustering stage is being built to support, and it is the main piece of work still ahead of us.
+
+# Conclusion
+
+At the midpoint of this project we have built and run most of a reproducible, low-cost pipeline for mining public AI sentiment: we collect discussion from YouTube and from Hacker News, classify each item's AI opinion, and extract short phrases giving the reasons behind each opinion. Over a corpus of 97,690 comments and 4,022 posts spanning 2013--2026, the classified data currently suggest that opinion-bearing discussion has grown dramatically since late 2022 and that negative opinion may be rising as a share of all opinion. The remaining work is to finish clustering the reason phrases into umbrella categories, to validate the opinion classifier against human-labeled data, and to carry out the year-by-year analysis comparing YouTube against the control.
+
+# Roles
+
+- **Aaron Duda:** preliminary design work, data collection and scraper logic and infrastructure, 5-category classification logic, reason-extraction.
+- **Jackson Means**: preliminary design work, reason-extraction, data cleaning, analyzing biases in the scraper output.
+- **Tingniu Li**: preliminary design work, clustering pipeline, reason-extraction, data cleaning, analyzing biases in the scraper output.
+
+# References
+
+TBD (Typesafe AI, some reference for k-means, AWS, other existing AI sentiment research, etc.)

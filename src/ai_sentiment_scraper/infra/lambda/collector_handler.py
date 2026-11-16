@@ -136,8 +136,73 @@ def handler(event, context):  # noqa: ANN001 - Lambda signature
 
     job_id = f"collect-{_utc_now().strftime('%Y%m%dT%H%M%S')}-{uuid.uuid4().hex[:8]}"
 
+    # --- Per-run sweep offset for stateless YouTube coverage rotation ------
+    # The YouTube adapter sweeps a rotating slice of (month-window x ordering)
+    # search jobs chosen by this integer offset; advancing it every run makes
+    # successive runs search *different* months/orderings and keep discovering
+    # new videos instead of re-fetching the same "newest" page (quota is the
+    # bottleneck, so every 100-unit search must land on fresh ground). It is
+    # derived purely from wall-clock time -- the count of scheduler intervals
+    # since the epoch -- so it increments once per scheduled run with no stored
+    # state and no awareness of what is already in S3.
+    sweep_interval_hours = _env_int("SWEEP_INTERVAL_HOURS", 4)
+    sweep_offset = int(_utc_now().timestamp() // (sweep_interval_hours * 3600))
+    platform_extras: dict = {}
+    if _want_youtube:
+        platform_extras[Platform.YOUTUBE] = {
+            "sweep_offset": sweep_offset,
+            "windows_per_run": _env_int("YT_WINDOWS_PER_RUN", 7),
+            "year_start": _env_int("YT_YEAR_START", 2020),
+            # Harvest the full page of videos each 100-unit search returns
+            # (default 50) rather than only MAX_POSTS_PER_KEYWORD of them, so
+            # every search maximizes unique posts discovered per unit of quota.
+            "posts_per_search": _env_int("YT_POSTS_PER_SEARCH", 50),
+        }
+    if "hackernews" in requested:
+        # Same per-run rotating offset so HN also sweeps evenly across time and
+        # avoids re-fetching the same stories. HN has no API quota, so it sweeps
+        # a wider slice and a deeper year range (2013..now) by default.
+        platform_extras[Platform.HACKERNEWS] = {
+            "sweep_offset": sweep_offset,
+            "windows_per_run": _env_int("HN_WINDOWS_PER_RUN", 12),
+            "year_start": _env_int("HN_YEAR_START", 2013),
+            # Algolia returns only 20 hits/page by default, which starved HN
+            # relative to YouTube; harvest a full page of stories per window.
+            "hits_per_page": _env_int("HN_HITS_PER_PAGE", 50),
+        }
+    platform_extras = platform_extras or None
+
     # Gate skipped (None) and local write disabled; we stream to S3 ourselves.
-    summary = run_collection(config, adapters, None, job_id=job_id, write=False)
+    summary = run_collection(
+        config, adapters, None,
+        job_id=job_id, write=False,
+        platform_extras=platform_extras,
+    )
+
+    # --- Diagnostics (print -> CloudWatch; loguru output does not surface) ---
+    # Surface seed vs browse yield and any platform the resilience layer marked
+    # degraded/failed, so a scheduled run tells us *why* a tier produced nothing
+    # instead of failing silently.
+    try:
+        run = summary.run
+        by_tier: dict = {}
+        for g in run.collected:
+            t = getattr(g.post, "discovery_tier", None)
+            t = getattr(t, "value", t)
+            by_tier[t] = by_tier.get(t, 0) + 1
+        print("DIAG tier_counts=" + json.dumps(by_tier))
+        print("DIAG degraded=" + json.dumps(
+            [getattr(p, "value", str(p)) for p in getattr(run, "degraded_platforms", [])]))
+        print("DIAG failed=" + json.dumps(
+            [getattr(p, "value", str(p)) for p in getattr(run, "failed_platforms", [])]))
+        for plat, ps in getattr(run, "per_platform", {}).items():
+            print("DIAG platform=%s posts=%s searches_used=%s" % (
+                getattr(plat, "value", plat),
+                getattr(ps, "posts", "?"),
+                getattr(ps, "searches_used", "?"),
+            ))
+    except Exception as _diag_exc:  # noqa: BLE001 - diagnostics must never break the run
+        print("DIAG error: " + repr(_diag_exc))
 
     # --- Persist YouTube quota consumption for the next invocation ---------
     if yt_budget is not None:
@@ -191,6 +256,7 @@ def handler(event, context):  # noqa: ANN001 - Lambda signature
         "status": "ok",
         "job_id": job_id,
         "platforms": [p.value for p in platforms],
+        "sweep_offset": sweep_offset,
         "posts": len(posts),
         "comments": len(comments),
         "bytes_written": total_bytes,

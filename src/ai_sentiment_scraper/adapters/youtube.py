@@ -93,46 +93,97 @@ class QuotaExceededError(RuntimeError):
 # the "before vs after" arc is captured) while keeping the window count modest.
 DEFAULT_START_YEAR = 2020
 
+# search.list orderings rotated across runs. The same (keyword, month) query
+# returns a *different* set of videos under each ordering, so cycling the order
+# per run surfaces fresh videos for the same 100-unit cost instead of the same
+# "newest" page every time. All are accepted by search.list at identical cost.
+SWEEP_ORDERS = ("date", "relevance", "viewCount", "rating")
 
-def _resolve_year_windows(extras: dict) -> list[tuple[str, str, str]]:
-    """Build per-year ``(label, publishedAfter, publishedBefore)`` windows.
 
-    Each tuple scopes one ``search.list`` to a single calendar year (UTC, RFC
-    3339), so sweeping a keyword across the returned windows pulls videos from
-    each year rather than letting relevance ranking skew to recent uploads.
+def _month_windows(extras: dict) -> list[tuple[str, str, str]]:
+    """Enumerate every ``(label, publishedAfter, publishedBefore)`` month window.
+
+    The discovery space is sliced to **calendar months** (UTC, RFC 3339) rather
+    than whole years. Month granularity is the key to coverage: a single
+    ``search.list`` returns at most ~50 ids for a query, so a year-wide window
+    can only ever expose 50 of a year's videos no matter how many runs hit it.
+    Twelve month-windows per year expose up to ~12x more distinct videos across
+    runs, and rotating *which* months a run searches (see
+    :func:`_resolve_sweep`) means consecutive runs pull from different months.
 
     Configuration via ``extras`` (all optional):
 
     * ``year_start`` / ``year_end`` -- inclusive year range. ``year_end``
       defaults to the current UTC year; ``year_start`` to
       :data:`DEFAULT_START_YEAR`.
-    * ``year_windows`` -- an explicit list of years, overriding start/end.
 
-    Falls back to a single open window (no date filter) only if the resolved
-    range is empty, so the adapter always issues at least one search.
+    Windows are returned oldest-first and capped at the current month (no future
+    windows). Always returns at least one window.
     """
     import datetime as _dt
 
-    current_year = _dt.datetime.now(_dt.timezone.utc).year
-
-    explicit = extras.get("year_windows")
-    if explicit:
-        years = [int(y) for y in explicit]
-    else:
-        start = int(extras.get("year_start", DEFAULT_START_YEAR))
-        end = int(extras.get("year_end", current_year))
-        years = list(range(start, end + 1))
+    now = _dt.datetime.now(_dt.timezone.utc)
+    start_year = int(extras.get("year_start", DEFAULT_START_YEAR))
+    end_year = int(extras.get("year_end", now.year))
 
     windows: list[tuple[str, str, str]] = []
-    for y in years:
-        after = f"{y}-01-01T00:00:00Z"
-        before = f"{y + 1}-01-01T00:00:00Z"
-        windows.append((str(y), after, before))
+    for year in range(start_year, end_year + 1):
+        for month in range(1, 13):
+            # Don't emit windows that start in the future.
+            if year > now.year or (year == now.year and month > now.month):
+                break
+            if month == 12:
+                after = f"{year}-12-01T00:00:00Z"
+                before = f"{year + 1}-01-01T00:00:00Z"
+            else:
+                after = f"{year}-{month:02d}-01T00:00:00Z"
+                before = f"{year}-{month + 1:02d}-01T00:00:00Z"
+            windows.append((f"{year}-{month:02d}", after, before))
 
     if not windows:
-        # Degenerate config -> one unscoped search so discovery still happens.
         windows.append(("all", "", ""))
     return windows
+
+
+def _resolve_sweep(extras: dict) -> list[tuple[str, str, str, str]]:
+    """Pick this run's rotating subset of ``(label, after, before, order)`` jobs.
+
+    This is the whole coverage strategy, and it is **stateless** -- it never
+    consults what has already been collected. Instead it partitions the full
+    ``(month-window x ordering)`` search space and hands each run a different
+    slice, driven by an integer ``sweep_offset`` the caller advances every run
+    (e.g. from a time bucket). Over successive runs the offset walks the space,
+    so each invocation spends its 100-unit searches on months/orderings the
+    previous runs did not, maximizing *new* videos per unit of quota.
+
+    ``extras`` knobs (all optional):
+
+    * ``sweep_offset`` -- integer advanced per run; selects the rotation phase.
+      Defaults to 0 (deterministic first slice).
+    * ``windows_per_run`` -- how many ``search.list`` calls one keyword issues
+      this run. Defaults to 7 (so 15 keywords x 7 ~= 105 searches ~= the daily
+      10k-unit cap). Bounded to at least 1.
+    * ``year_start`` / ``year_end`` -- forwarded to :func:`_month_windows`.
+
+    The returned list has exactly ``windows_per_run`` entries (or fewer only if
+    the whole space is smaller), each tagged with the ordering to apply.
+    """
+    windows = _month_windows(extras)
+    offset = int(extras.get("sweep_offset", 0))
+    per_run = max(1, int(extras.get("windows_per_run", 7)))
+
+    n = len(windows)
+    jobs: list[tuple[str, str, str, str]] = []
+    for i in range(min(per_run, n * len(SWEEP_ORDERS))):
+        idx = (offset * per_run + i) % n
+        label, after, before = windows[idx]
+        # Advance the ordering once per full pass over the windows so that, as
+        # the offset wraps around the month list, a given month is revisited
+        # under a *new* ordering rather than repeating the same result page.
+        order_idx = ((offset * per_run + i) // n) % len(SWEEP_ORDERS)
+        order = SWEEP_ORDERS[order_idx]
+        jobs.append((f"{label}:{order}", after, before, order))
+    return jobs
 
 @dataclass
 class QuotaBudget:
@@ -318,14 +369,14 @@ class YouTubeAdapter(BaseAdapter):
         """
         budget = self._budget(context)
         extras = getattr(context, "extras", {}) or {}
-        windows = _resolve_year_windows(extras)
-        # Sweep each keyword across every year window so video discovery is
-        # spread across time rather than skewed to recent/relevant results
-        # (temporal coverage for sentiment-over-time analysis). Each
-        # (keyword, year) pair is one 100-unit search.list, ordered by date so
-        # we pull real videos published within that year.
+        sweep = _resolve_sweep(extras)
+        # Sweep each keyword across this run's rotating slice of month-windows
+        # and orderings (see _resolve_sweep). The slice is chosen per run from a
+        # sweep_offset so successive runs search *different* months/orderings
+        # and keep discovering new videos instead of re-fetching the same page.
+        # Each (keyword, window) pair is one 100-unit search.list.
         for keyword in keywords:
-            for (win_label, after, before) in windows:
+            for (win_label, after, before, order) in sweep:
                 if not budget.has_search_budget:
                     # Req 5.3: remaining < 100 -> issue no further search.list.
                     logger.info(
@@ -342,7 +393,7 @@ class YouTubeAdapter(BaseAdapter):
                 video_ids = self._search_video_ids(
                     keyword, context,
                     published_after=after, published_before=before,
-                    order="date",
+                    order=order,
                 )
                 if not video_ids:
                     continue
@@ -458,10 +509,18 @@ class YouTubeAdapter(BaseAdapter):
         the search to a time window so discovery is spread across years, and
         ``order`` (e.g. ``"date"``) controls result ordering. All three are
         accepted by ``search.list`` at the same 100-unit cost.
+
+        How many ids are kept is controlled by ``extras["posts_per_search"]``
+        (default 50, the API page maximum) -- **not** by ``context.max_posts``.
+        A ``search.list`` costs 100 units whether it yields 1 result or 50, and
+        quota is the scarce resource, so every search harvests its full page of
+        unique videos; the orchestrator's ``max_posts`` phase cap is applied
+        later over the collected stream, not here. This is the key lever for
+        "more unique posts per unit of quota".
         """
-        max_results = 50
-        if context.max_posts is not None:
-            max_results = max(1, min(50, context.max_posts))
+        extras = getattr(context, "extras", {}) or {}
+        per_search = int(extras.get("posts_per_search", 50))
+        max_results = max(1, min(50, per_search))
         params: dict[str, Any] = {
             "part": "id",
             "q": keyword,
@@ -480,9 +539,7 @@ class YouTubeAdapter(BaseAdapter):
             vid = (item.get("id") or {}).get("videoId")
             if vid:
                 ids.append(vid)
-        if context.max_posts is not None:
-            ids = ids[: context.max_posts]
-        return ids
+        return ids[:max_results]
 
     def _videos_list(self, video_ids: list[str], budget: QuotaBudget) -> list[dict]:
         """Fetch metadata for ``video_ids`` via ``videos.list`` (1 unit).

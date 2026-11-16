@@ -416,13 +416,50 @@ def _is_disabled_adapter(adapter: PlatformAdapter) -> bool:
 
 
 def _default_rate_limiter_factory(platform: Platform) -> RateLimiter:
-    """Build a fresh per-adapter limiter with the Requirement 11.2 defaults.
+    """Build a fresh per-adapter limiter, tunable per platform via environment.
 
-    One instance *per platform* so each adapter gets its own independent budget
-    (<= 1 req/s and <= 60 req / 60 s). ``platform`` is accepted so a caller can
-    supply a factory that tunes limits per platform if needed.
+    One instance *per platform* so each adapter gets its own independent budget.
+    The Requirement 11.2 defaults (<= 1 req/s and <= 60 req / 60 s) are polite
+    and safe, but far more conservative than some APIs actually require -- the
+    public Algolia HN Search API, for example, tolerates many requests per
+    second, and at 1 req/s HN collection is throttled to roughly one story per
+    second (each story needs its own ``/items`` fetch), which starves it badly
+    in a bounded Lambda run.
+
+    So the interval and window caps are overridable per platform via env vars,
+    read here at dispatch time:
+
+        RATE_<PLATFORM>_MIN_INTERVAL_S   -> min_interval_seconds (float)
+        RATE_<PLATFORM>_MAX_PER_WINDOW   -> max_per_window (int; 0/empty = unlimited)
+        RATE_<PLATFORM>_WINDOW_S         -> window_seconds (float)
+
+    e.g. ``RATE_HACKERNEWS_MIN_INTERVAL_S=0.05`` and
+    ``RATE_HACKERNEWS_MAX_PER_WINDOW=0`` lets HN run ~20 req/s with no rolling
+    cap. Absent env vars keep the conservative defaults, so behavior is
+    unchanged unless an operator opts in.
     """
-    return RateLimiter()
+    import os
+
+    key = platform.value.upper()
+
+    def _f(name: str):
+        v = os.environ.get(f"RATE_{key}_{name}")
+        return v if v not in (None, "") else None
+
+    kwargs: dict[str, Any] = {}
+    mi = _f("MIN_INTERVAL_S")
+    if mi is not None:
+        kwargs["min_interval_seconds"] = float(mi)
+    mw = _f("MAX_PER_WINDOW")
+    if mw is not None:
+        # 0 (or negative) means "no rolling-window cap" -> None.
+        n = int(mw)
+        kwargs["max_per_window"] = n if n > 0 else None
+    ws = _f("WINDOW_S")
+    if ws is not None:
+        kwargs["window_seconds"] = float(ws)
+
+    return RateLimiter(**kwargs)
 
 
 def run_job(

@@ -33,3 +33,17 @@ cdk.out/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Presigned S3 download links (act like a password; share privately)
+data_links.json
+
+# Large data: shared via S3 (see scripts/publish_data.py / download_data.py)
+output/
+output_classified/*
+!output_classified/README.md
+
+# Scratch / temp files and render caches
+/_*.txt
+/_*.json
+*.part.gz
+.quarto/

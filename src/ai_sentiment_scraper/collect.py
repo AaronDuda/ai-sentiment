@@ -21,7 +21,7 @@ inline and every comment is retained with its gate decision set.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Mapping, Optional
+from typing import Any, Mapping, Optional
 
 from .gate.llm import GateLLMProvider
 from .gate.report import GateReport, run_gate_over_batch
@@ -51,6 +51,7 @@ def run_collection(
     *,
     job_id: str,
     retry_config: Optional[RetryConfig] = None,
+    platform_extras: Optional[Mapping[Platform, dict[str, Any]]] = None,
     write: bool = True,
 ) -> CollectionSummary:
     """Run collection (optionally gate) and store, returning a summary.
@@ -63,8 +64,20 @@ def run_collection(
        the gate is skipped -- comments are stored raw for later offline gating.
     3. ``write_batch`` deduplicates and writes the posts + comments to the
        configured output formats with a run manifest (unless ``write=False``).
+
+    ``platform_extras`` is forwarded to :func:`run_job` and travels into each
+    adapter's :class:`AdapterContext`. It carries per-run, per-platform
+    discovery parameters -- notably the YouTube ``sweep_offset`` that rotates
+    which time-windows and orderings a run searches, so successive runs cover
+    different slices of the catalog and discover new videos rather than
+    re-fetching the same ones (quota efficiency).
     """
-    run = run_job(config, adapters, retry_config=retry_config)
+    run = run_job(
+        config,
+        adapters,
+        retry_config=retry_config,
+        platform_extras=platform_extras,
+    )
 
     gate_report: Optional[GateReport] = None
     if gate_provider is not None:

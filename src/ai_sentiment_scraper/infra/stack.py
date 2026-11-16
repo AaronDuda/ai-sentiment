@@ -77,6 +77,14 @@ def build_stack(scope: Any, construct_id: str, config: DeploymentConfig, *, forc
             if cfg.notify_email:
                 topic.add_subscription(subs.EmailSubscription(cfg.notify_email))
 
+            # The Lambda environment is defined *entirely* here so the stack is
+            # the single source of truth: a plain ``cdk deploy`` reproduces the
+            # running configuration rather than clobbering out-of-band tweaks.
+            # Every collector runtime knob is read from the deploy-time
+            # environment with a default that matches production, so overriding
+            # one at deploy time is a one-liner and omitting it keeps the known
+            # value. (Collector-only vars are harmless on the reaper, which
+            # ignores them, so a single shared map keeps this readable.)
             common_env = {
                 "S3_BUCKET": bucket.bucket_name,
                 "MAX_DATA_BYTES": str(cfg.max_data_bytes or ""),
@@ -84,9 +92,48 @@ def build_stack(scope: Any, construct_id: str, config: DeploymentConfig, *, forc
                 "MAX_DAYS": str(cfg.max_days),
                 "SNS_TOPIC_ARN": topic.topic_arn,
                 "KEYWORDS": os.environ.get("KEYWORDS",
-                    "artificial intelligence,AI data center,LLM,machine learning"),
+                    "artificial intelligence,AI,machine learning,deep learning,"
+                    "neural network,LLM,ChatGPT,OpenAI,Anthropic,Nvidia,"
+                    "AI data center,GPU cluster,AI energy consumption,"
+                    "data center water usage,AI regulation"),
                 "REDDIT_USER_AGENT": os.environ.get("REDDIT_USER_AGENT",
                     "ai-sentiment-scraper/0.1 (research)"),
+                # Which platforms the collector runs. Reddit is omitted by
+                # default (its public .json is IP-blocked from AWS ranges).
+                "PLATFORMS": os.environ.get("PLATFORMS", "hackernews,youtube"),
+                # Per-batch collection caps (collector).
+                "MAX_POSTS_PER_KEYWORD": os.environ.get("MAX_POSTS_PER_KEYWORD", "5"),
+                "MAX_COMMENTS_PER_POST": os.environ.get("MAX_COMMENTS_PER_POST", "200"),
+                "COMMENT_DEPTH": os.environ.get("COMMENT_DEPTH", "4"),
+                "MAX_SEARCHES": os.environ.get("MAX_SEARCHES", "30"),
+                # YouTube stateless coverage-rotation knobs (collector). The
+                # sweep offset the handler derives per run uses SWEEP_INTERVAL
+                # _HOURS, which should match the collect schedule so the offset
+                # advances once per run; YT_WINDOWS_PER_RUN sets how many
+                # 100-unit searches each keyword issues; YT_YEAR_START is the
+                # earliest year swept.
+                "SWEEP_INTERVAL_HOURS": os.environ.get("SWEEP_INTERVAL_HOURS", "4"),
+                "YT_WINDOWS_PER_RUN": os.environ.get("YT_WINDOWS_PER_RUN", "7"),
+                "YT_YEAR_START": os.environ.get("YT_YEAR_START", "2020"),
+                # Videos harvested per 100-unit search (full page = 50) to
+                # maximize unique posts discovered per unit of quota.
+                "YT_POSTS_PER_SEARCH": os.environ.get("YT_POSTS_PER_SEARCH", "50"),
+                # HackerNews coverage knobs (collector). HN is free (no quota),
+                # so it sweeps a wide year range (2013..now) and harvests a full
+                # Algolia page of stories per date-window (default 50; the API
+                # default of 20 had starved HN relative to YouTube).
+                "HN_WINDOWS_PER_RUN": os.environ.get("HN_WINDOWS_PER_RUN", "12"),
+                "HN_YEAR_START": os.environ.get("HN_YEAR_START", "2013"),
+                "HN_HITS_PER_PAGE": os.environ.get("HN_HITS_PER_PAGE", "50"),
+                # Per-adapter rate limits. The 1 req/s default throttled HN to
+                # ~1 story/sec (each story needs its own /items fetch), which
+                # was the real reason HN lagged YouTube. The Algolia HN API
+                # tolerates far more, so loosen HN specifically: ~20 req/s, no
+                # rolling-window cap. Other adapters keep the polite default.
+                "RATE_HACKERNEWS_MIN_INTERVAL_S":
+                    os.environ.get("RATE_HACKERNEWS_MIN_INTERVAL_S", "0.05"),
+                "RATE_HACKERNEWS_MAX_PER_WINDOW":
+                    os.environ.get("RATE_HACKERNEWS_MAX_PER_WINDOW", "0"),
             }
             # YouTube is optional: only wire its key (and thus enable the
             # YouTube adapter in the collector) when provided at deploy time.

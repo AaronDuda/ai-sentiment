@@ -72,6 +72,75 @@ DEFAULT_USER_AGENT = "ai-sentiment-scraper/0.1 (research; +https://news.ycombina
 #: Default per-request timeout (connect, read) in seconds.
 DEFAULT_TIMEOUT = 15.0
 
+#: Earliest year swept for keyword discovery. 2013 predates the modern AI boom
+#: so the full "before vs after" arc of AI/data-center discourse is captured.
+HN_DEFAULT_START_YEAR = 2013
+
+
+def _hn_month_windows(extras: dict) -> list[tuple[str, int, int]]:
+    """Enumerate ``(label, after_epoch, before_epoch)`` month windows for HN.
+
+    Mirrors the YouTube adapter's month-level slicing so both platforms sweep
+    time the same way. Each tuple is a half-open UTC month ``[after, before)``
+    expressed in epoch seconds, the unit the Algolia ``numericFilters`` on
+    ``created_at_i`` expects. ``year_start`` / ``year_end`` in ``extras`` bound
+    the range (defaults: :data:`HN_DEFAULT_START_YEAR` .. current UTC year);
+    windows are oldest-first and never extend into the future.
+    """
+    import calendar as _cal
+
+    now = datetime.now(timezone.utc)
+    start_year = int(extras.get("year_start", HN_DEFAULT_START_YEAR))
+    end_year = int(extras.get("year_end", now.year))
+
+    windows: list[tuple[str, int, int]] = []
+    for year in range(start_year, end_year + 1):
+        for month in range(1, 13):
+            if year > now.year or (year == now.year and month > now.month):
+                break
+            after = int(datetime(year, month, 1, tzinfo=timezone.utc).timestamp())
+            if month == 12:
+                before = int(datetime(year + 1, 1, 1, tzinfo=timezone.utc).timestamp())
+            else:
+                before = int(datetime(year, month + 1, 1, tzinfo=timezone.utc).timestamp())
+            windows.append((f"{year}-{month:02d}", after, before))
+
+    if not windows:
+        windows.append(("all", 0, int(now.timestamp()) + 1))
+    return windows
+
+
+def _hn_resolve_sweep(extras: dict) -> list[tuple[str, int, int, int]]:
+    """Pick this run's rotating ``(label, after, before, page)`` search jobs.
+
+    Stateless coverage rotation, matching the YouTube adapter: partition the
+    full month-window space and hand each run a different, non-overlapping slice
+    driven by an integer ``sweep_offset`` the caller advances every run. HN has
+    no API quota, so instead of rotating result *orderings* this rotates the
+    Algolia result **page**: once the offset has walked every month once, the
+    next pass over the same months fetches the *next* page (deeper, older
+    stories) rather than repeating page 0. The combination keeps successive runs
+    landing on fresh stories without ever consulting what is already stored.
+
+    ``extras`` knobs (all optional): ``sweep_offset`` (default 0),
+    ``windows_per_run`` (how many month-windows one keyword searches per run,
+    default 12 -- HN is free so we can afford a wide sweep), and
+    ``year_start`` / ``year_end`` (forwarded to :func:`_hn_month_windows`).
+    """
+    windows = _hn_month_windows(extras)
+    offset = int(extras.get("sweep_offset", 0))
+    per_run = max(1, int(extras.get("windows_per_run", 12)))
+
+    n = len(windows)
+    jobs: list[tuple[str, int, int, int]] = []
+    for i in range(per_run):
+        flat = offset * per_run + i
+        idx = flat % n
+        page = (flat // n)  # advance to a deeper result page on each full pass
+        label, after, before = windows[idx]
+        jobs.append((f"{label}:p{page}", after, before, page))
+    return jobs
+
 #: The `tags` value requested for each supported Tier 2 browse feed, in the
 #: order they are collected. ``extras["hn_browse"]`` overrides this list.
 _BROWSE_FEEDS: dict[str, str] = {
@@ -131,38 +200,58 @@ class HackerNewsAdapter(BaseAdapter):
     ) -> Iterator[FetchedPost]:
         """Keyword search for stories (Tier 1 / Tier 3), each with its comments.
 
-        For every keyword, queries the relevance-ranked ``/search`` endpoint
-        scoped to ``tags=story``, takes up to ``context.max_posts`` story hits,
-        and fetches each story's comment tree via :meth:`fetch_comments`. Each
-        yielded :class:`FetchedPost` carries ``discovery_tier="seed"``,
-        ``sample_method="keyword_search"`` and ``keyword_match=[keyword]`` so the
-        sampling layer can trace which term produced it (Requirement 2.9). A
-        blank keyword is skipped.
+        For every keyword, sweeps a rotating slice of month-windows across the
+        configured year range (2013..now by default) instead of issuing one
+        relevance-ranked query. Each window is a date-bounded
+        ``/search_by_date`` call (``tags=story`` + ``numericFilters`` on
+        ``created_at_i``, oldest-first within the window via newest-first paging)
+        so discovery is spread evenly across time rather than skewed to whatever
+        relevance returns -- and because the slice (and result page) rotates per
+        run via ``sweep_offset``, successive runs pull *different, deeper*
+        stories instead of re-fetching the same first page (duplicate
+        avoidance). Each yielded :class:`FetchedPost` carries
+        ``discovery_tier="seed"``, ``keyword_match=[keyword]`` and a
+        ``sample_method`` of ``keyword_search:<year-month>:p<page>`` so coverage
+        stays traceable (Requirement 2.9). A blank keyword is skipped.
         """
+        extras = getattr(context, "extras", {}) or {}
+        sweep = _hn_resolve_sweep(extras)
+        # Stories harvested per window. Algolia defaults to only 20 hits/page,
+        # which starved HN relative to YouTube; request a full page (default
+        # 50, bounded to Algolia's 1000 max) so each date-window yields many
+        # more unique stories. Tunable via extras["hits_per_page"].
+        hits_per_page = max(1, min(1000, int(extras.get("hits_per_page", 50))))
         for keyword in keywords:
             if keyword is None or not str(keyword).strip():
                 continue
             term = str(keyword).strip()
-            payload = self._get(
-                "/search",
-                params={"query": term, "tags": "story"},
-                context=context,
-            )
-            hits = payload.get("hits") or []
-            for hit in self._apply_limit(hits, context.max_posts):
-                raw_post = self._story_hit_to_raw_post(hit)
-                if raw_post is None:
-                    continue
-                raw_comments = list(
-                    self.fetch_comments(hit.get("objectID"), context=context)
+            for (win_label, after, before, page) in sweep:
+                payload = self._get(
+                    "/search_by_date",
+                    params={
+                        "query": term,
+                        "tags": "story",
+                        "numericFilters": f"created_at_i>={after},created_at_i<{before}",
+                        "page": page,
+                        "hitsPerPage": hits_per_page,
+                    },
+                    context=context,
                 )
-                yield FetchedPost(
-                    raw_post=raw_post,
-                    raw_comments=raw_comments,
-                    discovery_tier=DiscoveryTier.SEED,
-                    sample_method="keyword_search",
-                    keyword_match=[term],
-                )
+                hits = payload.get("hits") or []
+                for hit in self._apply_limit(hits, context.max_posts):
+                    raw_post = self._story_hit_to_raw_post(hit)
+                    if raw_post is None:
+                        continue
+                    raw_comments = list(
+                        self.fetch_comments(hit.get("objectID"), context=context)
+                    )
+                    yield FetchedPost(
+                        raw_post=raw_post,
+                        raw_comments=raw_comments,
+                        discovery_tier=DiscoveryTier.SEED,
+                        sample_method=f"keyword_search:{win_label}",
+                        keyword_match=[term],
+                    )
 
     def browse_posts(
         self,

@@ -59,7 +59,9 @@ import datetime as _dt
 import json
 import os
 import sys
+import threading
 import time
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from pathlib import Path
 from typing import Iterable, Iterator, Optional
 
@@ -349,6 +351,8 @@ def parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
                    help="Per-request timeout in seconds (default: 30).")
     p.add_argument("--max-retries", type=int, default=5,
                    help="Max retries per comment on transient errors (default: 5).")
+    p.add_argument("--workers", type=int, default=16,
+                   help="Concurrent API requests (default: 16). Lower if you hit 429s.")
     p.add_argument("--progress-every", type=int, default=200,
                    help="Print a progress line every N classifications (default: 200).")
     return p.parse_args(argv)
@@ -468,58 +472,99 @@ def main(argv: Optional[list[str]] = None) -> int:
         todo = todo[: args.limit]
     print(f"[3/3] Classifying {len(todo):,} comment(s) with Jev ({JEV_MODEL}) ...")
 
-    session = requests.Session()
     processed = 0
     spent_tokens = 0
     counts: dict[str, int] = {}
     t0 = time.time()
 
+    workers = max(1, args.workers)
+    local = threading.local()
+
+    def get_session() -> requests.Session:
+        # One Session per worker thread (connection reuse, no sharing).
+        sess = getattr(local, "session", None)
+        if sess is None:
+            sess = requests.Session()
+            adapter = requests.adapters.HTTPAdapter(pool_connections=1, pool_maxsize=1)
+            sess.mount("https://", adapter)
+            local.session = sess
+        return sess
+
+    def work(rec: dict) -> tuple[dict, dict]:
+        state = build_state(rec, parent_context)
+        result = classify_one(
+            get_session(), api_key, state,
+            timeout=args.timeout, max_retries=args.max_retries,
+        )
+        return rec, result
+
+    def completed_results() -> Iterator[tuple[dict, dict]]:
+        """Yield finished (record, result) pairs using a bounded in-flight window.
+
+        On the first failure, stop submitting new work, let in-flight requests
+        finish (so their results are still saved), then re-raise.
+        """
+        pending: set = set()
+        todo_iter = iter(todo)
+        error: Optional[BaseException] = None
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            while True:
+                while error is None and len(pending) < workers * 2:
+                    rec = next(todo_iter, None)
+                    if rec is None:
+                        break
+                    pending.add(pool.submit(work, rec))
+                if not pending:
+                    break
+                done_set, pending = wait(pending, return_when=FIRST_COMPLETED)
+                for fut in done_set:
+                    try:
+                        yield fut.result()
+                    except RuntimeError as exc:
+                        if error is None:
+                            error = exc
+        if error is not None:
+            raise error
+
     # Open in append mode so a resumed run adds to prior output.
     with out_path.open("a", encoding="utf-8") as out_fh, \
          done_path.open("a", encoding="utf-8") as done_fh:
-        for rec in todo:
-            rid = rec["record_id"]
-            state = build_state(rec, parent_context)
-            try:
-                result = classify_one(
-                    session, api_key, state,
-                    timeout=args.timeout, max_retries=args.max_retries,
-                )
-            except RuntimeError as exc:
-                print(f"\nStopping: {exc}", file=sys.stderr)
-                print(
-                    f"Classified {processed:,} this run before the error; "
-                    f"re-run to resume from here.",
-                    file=sys.stderr,
-                )
-                break
+        try:
+            for rec, result in completed_results():
+                rid = rec["record_id"]
+                enriched = dict(rec)
+                enriched["jev_category"] = {
+                    "category": result["category"],
+                    "confidence": result["confidence"],
+                    "probabilities": result["probabilities"],
+                    "model": JEV_MODEL,
+                }
+                out_fh.write(json.dumps(enriched, ensure_ascii=False) + "\n")
+                done_fh.write(rid + "\n")
+                # Flush so an interruption loses at most the in-flight lines.
+                out_fh.flush()
+                done_fh.flush()
 
-            enriched = dict(rec)
-            enriched["jev_category"] = {
-                "category": result["category"],
-                "confidence": result["confidence"],
-                "probabilities": result["probabilities"],
-                "model": JEV_MODEL,
-            }
-            out_fh.write(json.dumps(enriched, ensure_ascii=False) + "\n")
-            done_fh.write(rid + "\n")
-            # Flush so an interruption loses at most the current line.
-            out_fh.flush()
-            done_fh.flush()
+                processed += 1
+                if result["input_tokens"]:
+                    spent_tokens += int(result["input_tokens"])
+                cat = result["category"] or "UNKNOWN"
+                counts[cat] = counts.get(cat, 0) + 1
 
-            processed += 1
-            if result["input_tokens"]:
-                spent_tokens += int(result["input_tokens"])
-            cat = result["category"] or "UNKNOWN"
-            counts[cat] = counts.get(cat, 0) + 1
-
-            if args.progress_every and processed % args.progress_every == 0:
-                rate = processed / max(time.time() - t0, 1e-6)
-                print(
-                    f"      {processed:,}/{len(todo):,}  "
-                    f"({rate:.1f}/s)  tokens={spent_tokens:,}  "
-                    f"${spent_tokens/1_000_000*0.042:.4f}"
-                )
+                if args.progress_every and processed % args.progress_every == 0:
+                    rate = processed / max(time.time() - t0, 1e-6)
+                    print(
+                        f"      {processed:,}/{len(todo):,}  "
+                        f"({rate:.1f}/s)  tokens={spent_tokens:,}  "
+                        f"${spent_tokens/1_000_000*0.042:.4f}"
+                    )
+        except RuntimeError as exc:
+            print(f"\nStopping: {exc}", file=sys.stderr)
+            print(
+                f"Classified {processed:,} this run before the error; "
+                f"re-run to resume from here.",
+                file=sys.stderr,
+            )
 
     # --- Summary -----------------------------------------------------------
     elapsed = time.time() - t0

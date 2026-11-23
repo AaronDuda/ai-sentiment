@@ -145,8 +145,9 @@ def parse_args(argv=None):
     p.add_argument("--languages", default="en,en-US,en-GB",
                    help="Preferred language codes, comma-separated, in priority order.")
     p.add_argument("--limit", type=int, default=0, help="Fetch at most N videos (0 = all).")
-    p.add_argument("--delay", type=float, default=1.0,
-                   help="Base seconds between requests; jittered +-50%% (default 1.0).")
+    p.add_argument("--delay", type=float, default=8.0,
+                   help="Base seconds between requests; jittered +-50%% (default 8.0). "
+                        "Lower values get the IP blocked sooner.")
     p.add_argument("--dry-run", action="store_true")
     return p.parse_args(argv)
 

@@ -39,10 +39,11 @@ PLOTS = CLASSIFIED / "plots"
 
 SPECIAL = {"general_sentiment", "promotion_or_spam", "off_topic_or_unclear"}
 SEGMENTS = [  # (key, label, colour); order is left to right inside a bar
-    ("NO", "Critical", "#d9482b"),
-    ("MIX", "Mixed or undecided", "#e8a317"),
-    ("YES", "Supportive", "#2b9a6a"),
+    ("NO", "Critical", "#E69F00"),
+    ("MIX", "Mixed or undecided", "#56B4E9"),
+    ("YES", "Supportive", "#009E73"),
 ]
+
 STEPS = 16          # interpolated frames per quarter
 W, H = 1100, 720
 LEFT, BAR_X, BAR_W = 270, 290, 600

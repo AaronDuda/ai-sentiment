@@ -38,6 +38,7 @@ dev = [
     "pytest==8.3.3",
     "pytest-vcr==1.0.2",
     "hypothesis==6.112.2",
+    "matplotlib==3.11.2",
 ]
 
 # Post-collection deterministic NLP pipeline (Phases 1-3).

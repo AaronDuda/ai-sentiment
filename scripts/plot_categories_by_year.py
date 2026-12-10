@@ -50,10 +50,10 @@ import matplotlib.pyplot as plt
 # scripts/plot_categories.py so the two views read consistently.
 CATEGORY_ORDER = ["YES", "NO", "DEPENDS", "UNSURE", "NOT_APPLICABLE", "UNKNOWN"]
 CATEGORY_COLORS = {
-    "YES": "#2ca02c",
-    "NO": "#d62728",
-    "DEPENDS": "#ff7f0e",
-    "UNSURE": "#7f9fb6",
+    "YES": "#009E73",
+    "NO": "#E69F00",
+    "DEPENDS": "#56B4E9",
+    "UNSURE": "#A8A79C",
     "NOT_APPLICABLE": "#cccccc",
     "UNKNOWN": "#555555",
 }
@@ -65,6 +65,7 @@ PANEL_TITLES = {
 }
 PANEL_ORDER = ["all", "hackernews", "youtube"]
 
+matplotlib.rcParams['font.family'] = 'Segoe UI'
 
 def _parse_year(value: Optional[str]) -> Optional[int]:
     """Extract the 4-digit year from an ISO ``published_at`` string.
@@ -192,7 +193,7 @@ def _draw_stacked(ax, year_counts: dict[int, dict[str, int]], years: range,
     ax.set_xticks(x)
     ax.set_xticklabels(xlabels, rotation=45, ha="right", fontsize=8)
     ax.set_ylabel("share of comments (%)" if normalize else "comments")
-    ax.set_title(f"{title}\n{grand_total:,} comments")
+
     if normalize and any_drawn:
         ax.set_ylim(0, 105)  # headroom for the n= labels
     ax.margins(x=0.01)
@@ -252,11 +253,9 @@ def main(argv: Optional[list[str]] = None) -> int:
               f"found in {input_path}.", file=sys.stderr)
         return 1
 
-    if args.combined_only:
-        panels = ["all"]
-    else:
-        panels = [p for p in PANEL_ORDER if p == "all" or p in data]
-        panels.extend(sorted(k for k in data if k != "all" and k not in PANEL_ORDER))
+    
+    panels = ['youtube']
+    panels.extend(sorted(k for k in data if k != "all" and k not in PANEL_ORDER))
 
     # Print per-panel, per-year tallies.
     if skipped:
@@ -288,7 +287,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     if args.exclude_na:
         subtitle_bits.append("excluding NOT_APPLICABLE")
     sub = f" ({', '.join(subtitle_bits)})" if subtitle_bits else ""
-    fig.suptitle(f"{args.title}{sub}  -  {grand_total:,} comments", fontsize=13)
+    fig.suptitle(f"{args.title}", fontsize=13)
 
     # Shared legend (bottom), categories only.
     cats = [c for c in CATEGORY_ORDER

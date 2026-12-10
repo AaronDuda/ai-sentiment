@@ -38,6 +38,19 @@ Saved to ``reviews_<name>.jsonl``; ``report`` then prints how often Jev is
 judged reasonable, overall, per Jev label and per confidence band.
 
 Files live in ``output_classified/handlabel/`` (override with ``--dir``).
+
+Transcript check (``sample --sidecar comments|posts``)
+------------------------------------------------------
+Scores the labels from ``classify_posts_transcript_jev.py`` /
+``classify_comments_transcript_jev.py`` against your blind labels: Jev with the
+transcript excerpt versus Jev without it, on the same rows. The UI shows the exact
+transcript excerpt Jev was sent. About half the sample is drawn from rows whose label
+changed (that is where the two versions disagree); the report reweights to the real
+mix. Use a separate folder so existing labels are not mixed in::
+
+    python scripts/hand_label.py --dir output_classified/handlabel_transcript_posts sample --sidecar posts
+    python scripts/hand_label.py --dir output_classified/handlabel_transcript_posts serve --labeler aaron
+    python scripts/hand_label.py --dir output_classified/handlabel_transcript_posts report
 """
 
 from __future__ import annotations
@@ -84,6 +97,32 @@ REVIEW_QUESTION = ("Jev's answer is shown below. Is it a REASONABLE reading of t
 
 BAND_EDGES = [(0.0, 0.5), (0.5, 0.7), (0.7, 0.9), (0.9, 1.0001)]
 
+# Transcript check: sidecars written by the *_transcript_jev.py classifiers.
+SIDECARS = {
+    "posts": REPO_ROOT / "output_classified" / "transcript_context" / "posts_transcript_classified.jsonl",
+    "comments": REPO_ROOT / "output_classified" / "transcript_context" / "comments_transcript_classified.jsonl",
+}
+DEFAULT_TRANSCRIPTS = REPO_ROOT / "output_classified" / "transcripts" / "youtube_transcripts.jsonl"
+SIDECAR_SIZE = {"posts": 100, "comments": 150}
+POST_QUESTION = ("Does this VIDEO take a stance on artificial intelligence or AI data centers, and "
+                 "if so which? Judge mainly from the transcript excerpt (what is actually said); the "
+                 "title and description can be clickbait. Neutral news or explanation with no angle "
+                 "is NOT_APPLICABLE.")
+POST_REVIEW_QUESTION = REVIEW_QUESTION.replace("this comment", "this video")
+
+
+def rebuild_excerpt(text: str, chars_sent) -> str:
+    """Rebuild the transcript excerpt Jev was sent (same rule as the transcript classifiers:
+    whole text if it fits, else 70% from the opening and 30% from the ending)."""
+    norm = " ".join((text or "").split())
+    if not chars_sent:
+        return norm[:8000]
+    if len(norm) <= chars_sent:
+        return norm
+    limit = chars_sent - len(" [...] ")
+    head = int(limit * 0.7)
+    return f"{norm[:head]} [...] {norm[-(limit - head):]}"
+
 
 # --------------------------------------------------------------------------- io
 def read_jsonl(path: Path):
@@ -109,7 +148,124 @@ def safe_name(name: str) -> str:
 
 
 # ------------------------------------------------------------------------ sample
+def cmd_sample_sidecar(args) -> int:
+    """Sample from a transcript sidecar, stratified by whether the label changed."""
+    kind = args.sidecar
+    out_dir: Path = args.dir
+    if out_dir.resolve() == DEFAULT_DIR.resolve():
+        print(f"--sidecar needs its own folder so existing labels are not mixed in. Add e.g.\n"
+              f"  --dir output_classified/handlabel_transcript_{kind}   (before 'sample')",
+              file=sys.stderr)
+        return 1
+    sample_path = out_dir / "sample.jsonl"
+    if sample_path.exists() and not args.force:
+        print(f"{sample_path} already exists. Labels refer to it, so it is not overwritten. "
+              f"Use --force to replace it (existing labels become stale).", file=sys.stderr)
+        return 1
+    side_path = args.sidecar_file or SIDECARS[kind]
+    if not side_path.exists():
+        print(f"sidecar not found: {side_path}", file=sys.stderr)
+        return 1
+
+    rows = {}
+    for r in read_jsonl(side_path):  # later rows win
+        o, n = r.get("jev_title_only") or {}, r.get("jev_with_transcript") or {}
+        if r.get("record_id") and o.get("category") in LABELS and n.get("category") in LABELS:
+            rows[r["record_id"]] = r
+
+    def post_id(r):
+        return r["record_id"] if kind == "posts" else r.get("post_record_id")
+
+    wanted_posts = {post_id(r) for r in rows.values()}
+    posts = {}
+    for p in read_jsonl(args.posts):
+        rid = p.get("record_id")
+        if rid in wanted_posts:
+            url = p.get("url") or (f"https://www.youtube.com/watch?v={p['native_id']}"
+                                   if p.get("native_id") else "")
+            posts[rid] = {"title": p.get("title") or "", "url": url,
+                          "description": (p.get("body") or "").strip(),
+                          "published_at": p.get("published_at")}
+
+    bodies = {}
+    if kind == "comments":
+        for c in read_jsonl(args.input):
+            rid = c.get("record_id")
+            if rid in rows:
+                b = (c.get("body") or "").strip()
+                if b:
+                    bodies[rid] = b[:4000]
+        rows = {k: v for k, v in rows.items() if k in bodies}
+    rows = {k: v for k, v in rows.items() if post_id(v) in posts}
+    if not rows:
+        print("no usable rows in the sidecar", file=sys.stderr)
+        return 1
+
+    strata = {"changed": [], "same": []}
+    for rid in sorted(rows):
+        r = rows[rid]
+        changed = r["jev_title_only"]["category"] != r["jev_with_transcript"]["category"]
+        strata["changed" if changed else "same"].append(rid)
+    size = args.size or SIDECAR_SIZE[kind]
+    n_changed = round(size * args.changed_share)
+    want = {"changed": min(n_changed, len(strata["changed"])),
+            "same": min(size - n_changed, len(strata["same"]))}
+    rng = random.Random(args.seed)
+    picked = {s: rng.sample(ids, want[s]) for s, ids in strata.items()}
+
+    need = {post_id(rows[i]) for ids in picked.values() for i in ids}
+    texts = {}
+    for t in read_jsonl(args.transcripts):
+        if t.get("record_id") in need and t.get("status") == "ok":
+            texts[t["record_id"]] = t.get("text") or ""
+
+    def lab(block):
+        return {"category": block["category"], "confidence": block.get("confidence"),
+                "probabilities": block.get("probabilities")}
+
+    items, missing_tr = [], 0
+    for s, ids in picked.items():
+        for rid in ids:
+            r = rows[rid]
+            pid = post_id(r)
+            p = posts[pid]
+            tr = rebuild_excerpt(texts.get(pid, ""), (r.get("transcript") or {}).get("chars_sent"))
+            missing_tr += not tr
+            items.append({
+                "id": rid, "kind": kind[:-1], "platform": "youtube",
+                "body": bodies.get(rid, ""),
+                "description": p["description"][:1500] if kind == "posts" else "",
+                "title": p["title"], "url": p["url"],
+                "published_at": r.get("published_at") or p["published_at"],
+                "post_record_id": pid, "transcript": tr,
+                "jev": lab(r["jev_with_transcript"]), "jev_old": lab(r["jev_title_only"]),
+                "stratum": s, "stratum_pop": len(strata[s]),
+            })
+    rng.shuffle(items)
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    with sample_path.open("w", encoding="utf-8") as fh:
+        for it in items:
+            fh.write(json.dumps(it, ensure_ascii=False) + "\n")
+    (out_dir / "sample_meta.json").write_text(json.dumps({
+        "created": now_iso(), "seed": args.seed, "platform": "youtube", "max_conf": None,
+        "sidecar": kind, "sidecar_file": str(side_path), "size": size,
+        "changed_share": args.changed_share,
+        "population": {s: len(ids) for s, ids in strata.items()}, "sampled": want,
+    }, indent=2), encoding="utf-8")
+
+    print(f"wrote {len(items)} {kind} to {sample_path}")
+    for s in ("changed", "same"):
+        print(f"  label {s:<8} sampled {want[s]:>4} of {len(strata[s]):,}")
+    if missing_tr:
+        print(f"note: {missing_tr} row(s) have no transcript text in {args.transcripts}")
+    print(f"\nNext: python scripts/hand_label.py --dir {out_dir} serve --labeler <your name>")
+    return 0
+
+
 def cmd_sample(args) -> int:
+    if args.sidecar:
+        return cmd_sample_sidecar(args)
     out_dir: Path = args.dir
     sample_path = out_dir / "sample.jsonl"
     if sample_path.exists() and not args.force:
@@ -255,7 +411,8 @@ class State:
             out = {"progress": self.progress(), "done": cand is None}
             if cand is not None:
                 out["item"] = {k: cand.get(k) for k in
-                               ("id", "platform", "body", "title", "url", "published_at")}
+                               ("id", "platform", "body", "title", "url", "published_at",
+                                "kind", "description", "transcript")}
                 # Blind labeling omits the Jev result; review mode shows label + confidence.
                 if self.reveal_jev:
                     out["item"]["jev"] = {"category": cand["jev"]["category"],
@@ -314,6 +471,12 @@ PAGE = r"""<!doctype html>
   .comment { font-size:19px; white-space:pre-wrap; overflow-wrap:anywhere; background:#fafbfc;
              border-left:4px solid #3b82f6; padding:14px 16px; border-radius:4px;
              max-height:46vh; overflow:auto; }
+  .boxlabel { font-size:12px; text-transform:uppercase; letter-spacing:.04em; color:var(--mute);
+              margin-bottom:4px; }
+  .tr { margin-top:12px; border:1px solid var(--line); border-radius:6px; padding:8px 12px; background:#fcfcfd; }
+  .tr summary { cursor:pointer; font-size:14px; color:#334155; font-weight:600; }
+  .trtext { white-space:pre-wrap; overflow-wrap:anywhere; font-size:15px; max-height:38vh; overflow:auto;
+            margin-top:8px; color:#334155; }
   .btns { display:grid; grid-template-columns:repeat(var(--n,5),1fr); gap:10px; margin-top:18px; }
   .jev { margin-top:16px; padding:12px 14px; border:2px dashed #94a3b8; border-radius:8px;
          background:#f8fafc; font-size:17px; display:none; }
@@ -349,7 +512,10 @@ PAGE = r"""<!doctype html>
     <div id="body">
       <div class="meta" id="meta"></div>
       <div class="title" id="title"></div>
+      <div class="boxlabel" id="boxlabel"></div>
       <div class="comment" id="comment"></div>
+      <details class="tr" id="trbox" style="display:none"><summary id="trsum"></summary>
+        <div class="trtext" id="tr"></div></details>
       <div class="jev" id="jev"></div>
       <div class="btns" id="btns"></div>
       <div class="row">
@@ -416,8 +582,17 @@ function render(d) {
     a.rel = "noopener noreferrer"; a.textContent = "open video"; m.appendChild(a);
   }
   $("title").textContent = current.title ? "Video: " + current.title : "";
-  $("comment").textContent = current.body;
+  const isPost = current.kind === "post";
+  $("boxlabel").textContent = current.kind ? (isPost ? "Video description" : "Comment") : "";
+  $("comment").textContent = isPost ? (current.description || "(no description)") : current.body;
   $("comment").scrollTop = 0;
+  const tb = $("trbox");
+  if (current.transcript) {
+    $("tr").textContent = current.transcript;
+    $("trsum").textContent = "Transcript excerpt Jev saw (" +
+      current.transcript.length.toLocaleString() + " characters)";
+    tb.style.display = "block"; tb.open = isPost; $("tr").scrollTop = 0;
+  } else { tb.style.display = "none"; }
   const jv = $("jev");
   if (REVIEW && current.jev) {
     jv.textContent = "";
@@ -447,9 +622,9 @@ load();
 """
 
 
-def make_handler(state: State):
+def make_handler(state: State, question: str):
     review = state.reveal_jev
-    page = (PAGE.replace("__QUESTION__", REVIEW_QUESTION if review else QUESTION)
+    page = (PAGE.replace("__QUESTION__", question)
                 .replace("__CHOICES__", json.dumps(state.choices))
                 .replace("__REVIEW__", "true" if review else "false")
                 .replace("__GUIDE__", json.dumps(GUIDE))).encode("utf-8")
@@ -511,7 +686,13 @@ def cmd_serve(args) -> int:
                   args.dir / (f"reviews_{labeler}.jsonl" if review else f"labels_{labeler}.jsonl"),
                   choices=REVIEW if review else LABELS, reveal_jev=review)
     p = state.progress()
-    server = ThreadingHTTPServer(("127.0.0.1", args.port), make_handler(state))
+    meta_path = args.dir / "sample_meta.json"
+    meta = json.loads(meta_path.read_text(encoding="utf-8")) if meta_path.exists() else {}
+    if meta.get("sidecar") == "posts":
+        question = POST_REVIEW_QUESTION if review else POST_QUESTION
+    else:
+        question = REVIEW_QUESTION if review else QUESTION
+    server = ThreadingHTTPServer(("127.0.0.1", args.port), make_handler(state, question))
     url = f"http://127.0.0.1:{args.port}"
     print(f"{'Reviewing' if review else 'Labeling'} as '{labeler}': "
           f"{p['labeled']} of {p['total']} done.")
@@ -640,7 +821,10 @@ def review_report_for(name: str, rev: dict[str, dict], by_id: dict, meta: dict) 
         k = it["jev"]["category"]
         by[k].append(r)
         pop[k] = it["stratum_pop"]
-    if meta.get("max_conf") is None:
+    if meta.get("sidecar"):
+        out.append("(population-weighted figures skipped: transcript samples are stratified by "
+                   "changed/unchanged, not by Jev label; use blind labels for weighted accuracy)")
+    elif meta.get("max_conf") is None:
         tot = sum(pop.values())
         strict = sum(pop[k] * sum(x == "REASONABLE" for x in v) / len(v) for k, v in by.items()) / tot
         lenient = sum(pop[k] * sum(x != "NOT_REASONABLE" for x in v) / len(v) for k, v in by.items()) / tot
@@ -672,6 +856,67 @@ def review_report_for(name: str, rev: dict[str, dict], by_id: dict, meta: dict) 
     return out + [""]
 
 
+def sidecar_report_for(name: str, human: dict[str, dict], by_id: dict, meta: dict,
+                       reps: int = 2000) -> list[str]:
+    """Transcript check: score Jev without and with the transcript against blind labels."""
+    rows = [(it, human[i]["label"]) for i, it in by_id.items() if i in human]
+    unit = meta.get("sidecar", "rows")
+    out = [f"=== Labeler: {name}  ({len(rows)} of {len(by_id)} sample {unit} labeled) ==="]
+    if not rows:
+        return out + ["no labels yet", ""]
+    pop = meta.get("population", {})
+    total_pop = sum(pop.values())
+    by_s = {s: [(it, h) for it, h in rows if it.get("stratum") == s] for s in ("changed", "same")}
+    out.append(f"Labeled: {len(by_s['changed'])} whose label changed, {len(by_s['same'])} unchanged. "
+               f"Population: {pop.get('changed', 0):,} changed, {pop.get('same', 0):,} unchanged.")
+
+    def acc(rs, key):
+        return sum(h == it[key]["category"] for it, h in rs) / len(rs) if rs else None
+
+    def weighted(key):
+        if not total_pop or any(pop.get(s) and not v for s, v in by_s.items()):
+            return None
+        return sum(pop.get(s, 0) * acc(v, key) for s, v in by_s.items() if v) / total_pop
+
+    out.append(f"\n{'':<22}{'accuracy':>10}{'weighted*':>11}{'kappa':>8}{'opinion/none':>14}")
+    for label, key in (("Without transcript", "jev_old"), ("With transcript", "jev")):
+        pairs = [(h, it[key]["category"]) for it, h in rows]
+        op = sum((h != "NOT_APPLICABLE") == (j != "NOT_APPLICABLE") for h, j in pairs) / len(pairs)
+        out.append(f"{label:<22}{fmt(acc(rows, key), True):>10}{fmt(weighted(key), True):>11}"
+                   f"{fmt(cohen_kappa(pairs)):>8}{op:>14.0%}")
+    out.append("  *weighted = reweighted to the real changed/unchanged mix (the sample oversamples "
+               "changed rows). Unchanged rows score the same for both.")
+
+    ch = by_s["changed"]
+    if ch:
+        new_right = sum(h == it["jev"]["category"] for it, h in ch)
+        old_right = sum(h == it["jev_old"]["category"] for it, h in ch)
+        out.append(f"\nWhere the label changed (n={len(ch)}):")
+        out.append(f"  with-transcript label right:     {new_right:>4}  ({new_right / len(ch):.0%})")
+        out.append(f"  without-transcript label right:  {old_right:>4}  ({old_right / len(ch):.0%})")
+        out.append(f"  neither right:                   {len(ch) - new_right - old_right:>4}")
+        diffs = [(h == it["jev"]["category"]) - (h == it["jev_old"]["category"]) for it, h in ch]
+        share = pop.get("changed", 0) / total_pop if total_pop else 0
+        rng = random.Random(0)
+        boots = sorted(share * sum(rng.choice(diffs) for _ in diffs) / len(diffs) for _ in range(reps))
+        est = share * sum(diffs) / len(diffs)
+        out.append(f"Overall accuracy gain from the transcript: {est * 100:+.1f} points "
+                   f"(95% bootstrap {boots[int(0.025 * reps)] * 100:+.1f} to "
+                   f"{boots[int(0.975 * reps) - 1] * 100:+.1f})")
+
+    pairs = [(h, it["jev"]["category"]) for it, h in rows]
+    cm = Counter(pairs)
+    out.append("\nConfusion matrix, with transcript (rows = you, columns = Jev; sample counts):")
+    out.append(" " * 15 + "".join(f"{c[:8]:>9}" for c in LABELS) + f"{'total':>8}")
+    for h in LABELS:
+        out.append(f"{h:<15}" + "".join(f"{cm[(h, j)]:>9}" for j in LABELS)
+                   + f"{sum(cm[(h, j)] for j in LABELS):>8}")
+    notes = [i for i in human if human[i].get("note")]
+    if notes:
+        out.append(f"\n{len(notes)} row(s) have notes; see labels_{name}.jsonl")
+    return out + [""]
+
+
 def cmd_report(args) -> int:
     sample_path = args.dir / "sample.jsonl"
     items = list(read_jsonl(sample_path))
@@ -693,7 +938,10 @@ def cmd_report(args) -> int:
         lines += review_report_for(f.stem[len("reviews_"):],
                                    load_labels(f, REVIEW), by_id, meta)
     for name, human in labelers.items():
-        lines += report_for(name, human, by_id, meta)
+        if meta.get("sidecar"):
+            lines += sidecar_report_for(name, human, by_id, meta)
+        else:
+            lines += report_for(name, human, by_id, meta)
 
     names = list(labelers)
     for i in range(len(names)):
@@ -731,6 +979,15 @@ def main() -> int:
                    help="only rows with Jev confidence <= this")
     s.add_argument("--seed", type=int, default=0)
     s.add_argument("--force", action="store_true")
+    s.add_argument("--sidecar", choices=["comments", "posts"],
+                   help="sample from a transcript sidecar to compare Jev with vs without transcript")
+    s.add_argument("--sidecar-file", type=Path, default=None,
+                   help="override the sidecar path (default transcript_context/<kind>_transcript_classified.jsonl)")
+    s.add_argument("--transcripts", type=Path, default=DEFAULT_TRANSCRIPTS)
+    s.add_argument("--size", type=int, default=None,
+                   help="sample size for --sidecar (default 100 posts / 150 comments)")
+    s.add_argument("--changed-share", type=float, default=0.5,
+                   help="share of the --sidecar sample drawn from rows whose label changed")
     s.set_defaults(fn=cmd_sample)
 
     v = sub.add_parser("serve", help="open the labeling UI")

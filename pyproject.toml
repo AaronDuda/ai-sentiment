@@ -30,6 +30,8 @@ dependencies = [
     "python-dotenv==1.0.1",
     "tenacity==9.0.0",
     "loguru==0.7.2",
+    "transformers>=5.27.0",
+    "youtube-transcript-api>=1.2.6",
 ]
 
 [project.optional-dependencies]

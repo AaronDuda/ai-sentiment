@@ -43,11 +43,12 @@ MASTER = REPO / "output_classified" / "masters" / "comments_classified.jsonl"
 PLOTS = REPO / "output_classified" / "plots"
 
 STANCES = {  # jev label -> (plain-English name, colour)
-    "NO": ("Critical", "#d9482b"),
-    "YES": ("Supportive", "#2b9a6a"),
-    "DEPENDS": ("Mixed or conditional", "#e8a317"),
-    "UNSURE": ("Undecided", "#8b79c2"),
+    "NO": ("Critical", "#E69F00"),
+    "YES": ("Supportive", "#009E73"),
+    "DEPENDS": ("Mixed or conditional", "#56B4E9"),
+    "UNSURE": ("Undecided", "#A8A79C"),
 }
+
 C_RAW, C_UNIQUE, C_DUP = "#334155", "#5b6b80", "#c3ccd6"
 C_NOOP, C_OPINION = "#9aa6b2", "#0f766e"
 C_USABLE, C_ASIDE = "#1d4e89", "#b8c0ca"

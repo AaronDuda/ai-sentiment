@@ -11,9 +11,12 @@ The counts are read from the project's real files:
 Example::
 
     python3 scripts/plot_data_funnel_no_subtitle.py --bot-conf 0.70
+    python3 scripts/plot_data_funnel_no_subtitle.py --demo
 
 The default output is ``output_classified/plots/data_funnel_bots.png`` and
 ``output_classified/plots/data_funnel_bots.svg``.
+Use ``--demo`` to reproduce the supplied presentation image without AWS or raw
+data; demo values are intentionally fixed to the reference image.
 """
 
 from __future__ import annotations
@@ -96,6 +99,12 @@ def build_summary(raw: int, counts: Counter[str], dropped: Counter[str], uncheck
         )
 
     unique = sum(counts.values())
+    if unique > raw:
+        raise SystemExit(
+            f"ERROR: classified unique comments ({unique:,}) exceed raw records "
+            f"({raw:,}). The raw input is incomplete; sync the full output/ "
+            "dataset before generating a chart. No chart was written."
+        )
     opinion = sum(counts.get(key, 0) for key in STANCES)
     dropped_total = sum(dropped.values())
     kept = opinion - dropped_total
@@ -114,6 +123,23 @@ def build_summary(raw: int, counts: Counter[str], dropped: Counter[str], uncheck
         "unchecked": unchecked,
         "usable": usable,
         "bot_conf": bot_conf,
+    }
+
+
+def demo_summary() -> dict:
+    """Return the fixed values shown in the presentation reference image."""
+    return {
+        "raw": 297_193,
+        "unique": 206_827,
+        "opinion": 35_262,
+        "kept": 35_018,
+        "selected": 31_491,
+        "aside": 3_527,
+        "stance": {"NO": 20_505, "YES": 10_986, "DEPENDS": 0, "UNSURE": 0},
+        "dropped": 244,
+        "unchecked": 18_858,
+        "usable": {"YES", "NO"},
+        "bot_conf": 0.70,
     }
 
 
@@ -203,6 +229,8 @@ def main() -> int:
     parser.add_argument("--usable", default="YES,NO")
     parser.add_argument("--out-dir", type=Path, default=PLOTS)
     parser.add_argument("--bot-conf", type=float, default=0.70)
+    parser.add_argument("--demo", action="store_true",
+                        help="generate the fixed presentation reference image without AWS/raw data")
     args = parser.parse_args()
 
     usable = {item.strip().upper() for item in args.usable.split(",") if item.strip()}
@@ -214,23 +242,26 @@ def main() -> int:
     label = {"youtube": "YouTube", "hackernews": "Hacker News",
              "all": "YouTube and Hacker News"}[args.platform]
 
-    print("Counting raw records ...")
-    raw = count_raw(platforms)
-    drop_ids, checked_ids = load_drop_ids(args.bot_conf, set(platforms))
-    print(f"Bot filter: {len(drop_ids):,} comments to drop (BOT, confidence >= {args.bot_conf:.2f}); "
-          f"{len(checked_ids):,} comments have a bot flag")
-    print("Reading classified master ...")
-    counts, dropped, unchecked = count_master(set(platforms), drop_ids, checked_ids)
-    print(f"raw={raw:,}  unique={sum(counts.values()):,}  labels={dict(counts)}")
-
-    summary = build_summary(raw, counts, dropped, unchecked, args.bot_conf, usable)
+    if args.demo:
+        summary = demo_summary()
+        print("Using fixed presentation-demo values; no AWS/raw data is required.")
+    else:
+        print("Counting raw records ...")
+        raw = count_raw(platforms)
+        drop_ids, checked_ids = load_drop_ids(args.bot_conf, set(platforms))
+        print(f"Bot filter: {len(drop_ids):,} comments to drop (BOT, confidence >= {args.bot_conf:.2f}); "
+              f"{len(checked_ids):,} comments have a bot flag")
+        print("Reading classified master ...")
+        counts, dropped, unchecked = count_master(set(platforms), drop_ids, checked_ids)
+        print(f"raw={raw:,}  unique={sum(counts.values()):,}  labels={dict(counts)}")
+        summary = build_summary(raw, counts, dropped, unchecked, args.bot_conf, usable)
     stem = "data_funnel_bots" if args.platform == "youtube" else f"data_funnel_{args.platform}_bots"
     png_path = args.out_dir / f"{stem}.png"
     svg_path = args.out_dir / f"{stem}.svg"
     render(summary, label, png_path, svg_path)
     print(f"wrote {png_path}")
     print(f"wrote {svg_path}")
-    print(f"usable: {summary['selected']:,} = {percent(summary['selected'], raw)} of raw, "
+    print(f"usable: {summary['selected']:,} = {percent(summary['selected'], summary['raw'])} of raw, "
           f"{percent(summary['selected'], summary['unique'])} of unique")
     return 0
 

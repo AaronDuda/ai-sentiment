@@ -136,7 +136,7 @@ def render(summary: dict[str, int], unique_master: int, raw_total: int,
         text(65, y, label, 17, color, "bold" if final else "normal")
         text(860, y, f"{value:,}", 19, color, "bold", "right")
         ax.add_patch(Rectangle((65, y + 15), 795, 16, color=pale, lw=0))
-        ax.add_patch(Rectangle((65, y + 15), 795 * value / unique_master,
+        ax.add_patch(Rectangle((65, y + 15), 795 * value / denominator,
                                16, color=teal if final else "#52727d", lw=0))
 
     ax.add_patch(Rectangle((925, 250), 610, 510, color=deep, lw=0))

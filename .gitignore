@@ -41,6 +41,7 @@ data_links.json
 output/
 output_classified/*
 !output_classified/README.md
+output_classified_transcript/
 
 # Scratch / temp files and render caches
 /_*.txt

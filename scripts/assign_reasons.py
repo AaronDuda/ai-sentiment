@@ -40,11 +40,12 @@ import time
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
+import os
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
 
-OUT_ROOT = REPO / "output_classified"
+OUT_ROOT = REPO / os.environ.get("AI_SENTIMENT_OUT", "output_classified")
 MASTER = OUT_ROOT / "masters" / "comments_classified.jsonl"
 POSTS = OUT_ROOT / "masters" / "posts_classified.jsonl"
 BOOK_DIR = OUT_ROOT / "reason_codebook"

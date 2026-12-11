@@ -17,13 +17,14 @@ import csv
 import json
 import time
 from pathlib import Path
+import os
 
 import boto3
 from botocore.config import Config as BotoConfig
 from botocore.exceptions import ClientError
 
 ROOT = Path(__file__).resolve().parent
-OUT_DIR = ROOT / "output_classified"
+OUT_DIR = ROOT / os.environ.get("AI_SENTIMENT_OUT", "output_classified")
 WORDS_DIR = OUT_DIR / "reasons_words"
 COUNT_FILES = [WORDS_DIR / "posts_reason_counts.csv",
                WORDS_DIR / "comments_reason_counts.csv"]

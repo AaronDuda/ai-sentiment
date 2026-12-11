@@ -29,9 +29,10 @@ import json
 import math
 from collections import Counter, defaultdict
 from pathlib import Path
+import os
 
 REPO = Path(__file__).resolve().parent.parent
-CLASSIFIED = REPO / "output_classified"
+CLASSIFIED = REPO / os.environ.get("AI_SENTIMENT_OUT", "output_classified")
 MASTER = CLASSIFIED / "masters" / "comments_classified.jsonl"
 ASSIGN = CLASSIFIED / "reason_codebook" / "assignments_v1.jsonl"
 CODEBOOK = CLASSIFIED / "reason_codebook" / "reason_codebook_v1.json"

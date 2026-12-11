@@ -37,11 +37,12 @@ import html
 import json
 from collections import Counter
 from pathlib import Path
+import os
 
 import numpy as np
 
 REPO = Path(__file__).resolve().parent.parent
-CLASSIFIED = REPO / "output_classified"
+CLASSIFIED = REPO / os.environ.get("AI_SENTIMENT_OUT", "output_classified")
 COMMENTS = CLASSIFIED / "masters" / "comments_classified.jsonl"
 POSTS = CLASSIFIED / "masters" / "posts_classified.jsonl"
 ASSIGN = CLASSIFIED / "reason_codebook" / "assignments_v1.jsonl"

@@ -22,11 +22,12 @@ import argparse
 import json
 import sys
 from pathlib import Path
+import os
 
 import ftfy
 
 ROOT = Path(__file__).resolve().parent
-OUT_DIR = ROOT / "output_classified"
+OUT_DIR = ROOT / os.environ.get("AI_SENTIMENT_OUT", "output_classified")
 MASTERS_DIR = OUT_DIR / "masters"
 WORDS_DIR = OUT_DIR / "reasons_words"
 PHRASES_DIR = OUT_DIR / "reasons_phrases"

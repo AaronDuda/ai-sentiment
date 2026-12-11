@@ -28,11 +28,12 @@ import argparse
 import csv
 import json
 from pathlib import Path
+import os
 
 import numpy as np
 
 ROOT = Path(__file__).resolve().parent
-OUT_DIR = ROOT / "output_classified"
+OUT_DIR = ROOT / os.environ.get("AI_SENTIMENT_OUT", "output_classified")
 WORDS_DIR = OUT_DIR / "reasons_words"
 CACHE = WORDS_DIR / "reason_embeddings.json"
 

@@ -18,11 +18,12 @@ truth for the later merge-back of the `reasons` attribute.
 
 import json
 from pathlib import Path
+import os
 
 import ftfy
 
 ROOT = Path(__file__).resolve().parent
-OUT_DIR = ROOT / "output_classified"
+OUT_DIR = ROOT / os.environ.get("AI_SENTIMENT_OUT", "output_classified")
 MASTERS_DIR = OUT_DIR / "masters"
 LLM_INPUT_DIR = OUT_DIR / "llm_input"
 LLM_INPUT_DIR.mkdir(parents=True, exist_ok=True)

@@ -32,13 +32,14 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
+import os
 
 import boto3
 from botocore.config import Config as BotoConfig
 from botocore.exceptions import ClientError
 
 ROOT = Path(__file__).resolve().parent
-OUT_DIR = ROOT / "output_classified"
+OUT_DIR = ROOT / os.environ.get("AI_SENTIMENT_OUT", "output_classified")
 LLM_INPUT_DIR = OUT_DIR / "llm_input"
 WORDS_DIR = OUT_DIR / "reasons_words"
 PHRASES_DIR = OUT_DIR / "reasons_phrases"

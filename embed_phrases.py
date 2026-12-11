@@ -14,13 +14,14 @@ Config from .env: AWS_REGION, BEDROCK_ACCESS_KEY_ID, BEDROCK_SECRET_ACCESS_KEY.
 import json
 import time
 from pathlib import Path
+import os
 
 import boto3
 from botocore.config import Config as BotoConfig
 from botocore.exceptions import ClientError
 
 ROOT = Path(__file__).resolve().parent
-PHRASES_DIR = ROOT / "output_classified" / "reasons_phrases"
+PHRASES_DIR = ROOT / os.environ.get("AI_SENTIMENT_OUT", "output_classified") / "reasons_phrases"
 SIDECARS = [PHRASES_DIR / "posts.reason_phrases.jsonl",
             PHRASES_DIR / "comments.reason_phrases.jsonl"]
 CACHE = PHRASES_DIR / "phrase_embeddings.json"

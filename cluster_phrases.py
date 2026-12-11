@@ -30,11 +30,12 @@ import csv
 import json
 import time
 from pathlib import Path
+import os
 
 import numpy as np
 
 ROOT = Path(__file__).resolve().parent
-PHRASES_DIR = ROOT / "output_classified" / "reasons_phrases"
+PHRASES_DIR = ROOT / os.environ.get("AI_SENTIMENT_OUT", "output_classified") / "reasons_phrases"
 CACHE = PHRASES_DIR / "phrase_embeddings.json"
 
 LABELS_OUT = PHRASES_DIR / "phrase_cluster_labels.json"

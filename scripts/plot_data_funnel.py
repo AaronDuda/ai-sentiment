@@ -29,6 +29,7 @@ from __future__ import annotations
 import argparse
 import html
 import json
+import os
 import re
 import sys
 from collections import Counter
@@ -39,8 +40,10 @@ from filter_bots import load_drop_ids  # noqa: E402
 
 REPO = Path(__file__).resolve().parent.parent
 OUT_RAW = REPO / "output"
-MASTER = REPO / "output_classified" / "masters" / "comments_classified.jsonl"
-PLOTS = REPO / "output_classified" / "plots"
+DATA_DIR = os.environ.get("AI_SENTIMENT_OUT", "output_classified")
+SUBSET = Path(DATA_DIR).name != "output_classified"   # e.g. the transcript-labelled build
+MASTER = REPO / DATA_DIR / "masters" / "comments_classified.jsonl"
+PLOTS = REPO / DATA_DIR / "plots"
 
 STANCES = {  # jev label -> (plain-English name, colour)
     "NO": ("Critical", "#E69F00"),
@@ -72,6 +75,8 @@ FONT = "'Segoe UI', 'Helvetica Neue', Arial, sans-serif"
 def count_raw(platforms: list[str]) -> int:
     n = 0
     for plat in platforms:
+        if not (OUT_RAW / plat).is_dir():
+            continue
         for p in (OUT_RAW / plat).rglob("*.jsonl"):
             if "comments" not in p.parts:
                 continue
@@ -125,8 +130,13 @@ def pct(a, b):
 
 
 def build(raw, counts, usable, platform_label, bot=None, bot_conf=0.9):
+    """``raw=None`` drops the raw/duplicate stage: the funnel starts at unique comments."""
     total_unique = sum(counts.values())
-    dup = max(raw - total_unique, 0)
+    has_raw = raw is not None
+    base = raw if has_raw else total_unique
+    base_name = "raw" if has_raw else "comments"
+    shift = 0 if has_raw else 1   # without the raw column every stage moves one column left
+    dup = max(raw - total_unique, 0) if has_raw else 0
     noop = counts.get("NOT_APPLICABLE", 0)
     stance_all = {k: counts.get(k, 0) for k in STANCES}
     opinion = sum(stance_all.values())
@@ -134,7 +144,7 @@ def build(raw, counts, usable, platform_label, bot=None, bot_conf=0.9):
     dropped_n = sum(dropped_by.values())
     kept_n = opinion - dropped_n
     stance_n = {k: stance_all[k] - dropped_by[k] for k in STANCES}
-    sc = 4 if bot else 3   # column of the stance nodes
+    sc = (4 if bot else 3) - shift   # column of the stance nodes
     unlabeled = counts.get("UNLABELED", 0)
     use_keys = [k for k in STANCES if k in usable]
     aside_keys = [k for k in STANCES if k not in usable]
@@ -144,11 +154,15 @@ def build(raw, counts, usable, platform_label, bot=None, bot_conf=0.9):
     nodes = {}
 
     def add(key, label, sub, col, order, color, value):
+        col = col - shift if key not in STANCES else col
         nodes[key] = Node(key, label, sub, col, order, color, value)
 
-    add("raw", "Raw comment records", f"{raw:,} collected", 0, 0, C_RAW, raw)
-    add("uniq", "Unique comments", f"{total_unique:,} \u00b7 {pct(total_unique, raw)} of raw", 1, 0, C_UNIQUE, total_unique)
-    add("dup", "Duplicate re-scrapes", f"{dup:,} \u00b7 {pct(dup, raw)} of raw", 1, 1, C_DUP, dup)
+    if has_raw:
+        add("raw", "Raw comment records", f"{raw:,} collected", 0, 0, C_RAW, raw)
+        add("uniq", "Unique comments", f"{total_unique:,} \u00b7 {pct(total_unique, raw)} of raw", 1, 0, C_UNIQUE, total_unique)
+        add("dup", "Duplicate re-scrapes", f"{dup:,} \u00b7 {pct(dup, raw)} of raw", 1, 1, C_DUP, dup)
+    else:
+        add("uniq", "Unique comments", f"{total_unique:,} classified", 1, 0, C_UNIQUE, total_unique)
     add("opin", "Opinion about AI", f"{opinion:,} \u00b7 {pct(opinion, total_unique)} of unique", 2, 0, C_OPINION, opinion)
     add("noop", "No opinion about AI", f"{noop:,} \u00b7 {pct(noop, total_unique)} of unique", 2, 1, C_NOOP, noop)
     if unlabeled:
@@ -173,7 +187,7 @@ def build(raw, counts, usable, platform_label, bot=None, bot_conf=0.9):
         links.append(("kept" if bot else "opin", k, stance_n[k], STANCES[k][1]))
     links = [l for l in links if l[2] > 0 and l[0] in nodes and l[1] in nodes]
 
-    scale = (PLOT_H - GAP[1]) / raw
+    scale = (PLOT_H - GAP[1]) / base
     cols: dict[int, list[Node]] = {}
     for n in nodes.values():
         cols.setdefault(n.col, []).append(n)
@@ -211,10 +225,10 @@ def build(raw, counts, usable, platform_label, bot=None, bot_conf=0.9):
             "y0": members[0].y - 6,
             "y1": members[-1].y + max(members[-1].h, 34),
             "color": color, "title": title,
-            "sub": f"{', '.join(keys)} \u00b7 {n_val:,} \u00b7 {pct(n_val, raw)} of raw",
+            "sub": f"{', '.join(keys)} \u00b7 {n_val:,} \u00b7 {pct(n_val, base)} of {base_name}",
         })
     summary = {
-        "raw": raw, "unique": total_unique, "dup": dup, "noop": noop, "opinion": opinion,
+        "raw": raw, "has_raw": has_raw, "unique": total_unique, "dup": dup, "noop": noop, "opinion": opinion,
         "usable": usable_n, "aside": aside_n, "use_keys": use_keys, "aside_keys": aside_keys,
         "stance": stance_n, "brackets": brackets,
         "bot": bool(bot), "bot_conf": bot_conf, "kept": kept_n, "dropped": dropped_n,
@@ -255,8 +269,30 @@ def label_pos(n):
 def flow_line(summary):
     mid = (f" \u2192 {summary['kept']:,} kept after dropping {summary['dropped']:,} likely bots"
            if summary.get("bot") else "")
-    return (f"{summary['raw']:,} raw records \u2192 {summary['unique']:,} unique comments \u2192 "
+    start = f"{summary['raw']:,} raw records \u2192 " if summary.get("has_raw", True) else ""
+    return (f"{start}{summary['unique']:,} unique comments \u2192 "
             f"{summary['opinion']:,} with an opinion about AI{mid} \u2192 {summary['usable']:,} with a clear stance")
+
+
+def subtitle(platform_label):
+    scope = " on videos with a transcript, labelled with transcript context" if SUBSET else ""
+    return (f"{platform_label} comments about AI{scope}. "
+            f"Ribbon width is proportional to the number of comments.")
+
+
+def title_text(summary):
+    if summary.get("has_raw", True):
+        return "How little of the raw data is usable for sentiment analysis"
+    return "How much of the classified data is usable for sentiment analysis"
+
+
+def card_lines(summary):
+    """(line 1, line 2) under the big number on the callout card."""
+    keys = " / ".join(summary["use_keys"])
+    if summary.get("has_raw", True):
+        big_u = f"{100 * summary['usable'] / summary['unique']:.1f}%"
+        return "of raw records end up with a clear", f"{keys} stance ({big_u} of unique comments)."
+    return "of unique comments end up with a", f"clear {keys} stance."
 
 
 def card_note(summary):
@@ -266,7 +302,8 @@ def card_note(summary):
 
 
 def headline(summary):
-    return (f"{100 * summary['usable'] / summary['raw']:.1f}%",
+    base = summary["raw"] if summary.get("has_raw", True) else summary["unique"]
+    return (f"{100 * summary['usable'] / base:.1f}%",
             f"{100 * summary['usable'] / summary['unique']:.1f}%")
 
 
@@ -279,9 +316,8 @@ def render_svg(nodes, geo, summary, platform_label, path: Path):
     o.append('<defs><style>.halo{paint-order:stroke;stroke:#fff;stroke-width:4px;stroke-linejoin:round}'
              '.rib{transition:opacity .15s}.rib:hover{opacity:.95}</style></defs>')
     o.append(f'<text x="48" y="58" font-size="30" font-weight="700" fill="#0f172a">'
-             f'How little of the raw data is usable for sentiment analysis</text>')
-    o.append(f'<text x="48" y="88" font-size="16" fill="#475569">{html.escape(platform_label)} comments about AI. '
-             f'Ribbon width is proportional to the number of comments.</text>')
+             f'{html.escape(title_text(summary))}</text>')
+    o.append(f'<text x="48" y="88" font-size="16" fill="#475569">{html.escape(subtitle(platform_label))}</text>')
     o.append(f'<text x="48" y="112" font-size="14" fill="#64748b">{html.escape(flow_line(summary))}</text>')
     if summary.get("bot_note"):
         o.append(f'<text x="48" y="{H - 24}" font-size="12" fill="#64748b">{html.escape(summary["bot_note"])}</text>')
@@ -311,9 +347,9 @@ def render_svg(nodes, geo, summary, platform_label, path: Path):
     cx, cy0 = W - 440, 650
     o.append(f'<rect x="{cx}" y="{cy0}" width="390" height="150" rx="14" fill="#f1f5f9" stroke="#cbd5e1"/>')
     o.append(f'<text x="{cx + 24}" y="{cy0 + 62}" font-size="52" font-weight="800" fill="{C_USABLE}">{big}</text>')
-    o.append(f'<text x="{cx + 24}" y="{cy0 + 92}" font-size="15" fill="#334155">of raw records end up with a clear</text>')
-    o.append(f'<text x="{cx + 24}" y="{cy0 + 112}" font-size="15" fill="#334155">'
-             f'{" / ".join(summary["use_keys"])} stance ({big_u} of unique comments).</text>')
+    l1, l2 = card_lines(summary)
+    o.append(f'<text x="{cx + 24}" y="{cy0 + 92}" font-size="15" fill="#334155">{html.escape(l1)}</text>')
+    o.append(f'<text x="{cx + 24}" y="{cy0 + 112}" font-size="15" fill="#334155">{html.escape(l2)}</text>')
     o.append(f'<text x="{cx + 24}" y="{cy0 + 134}" font-size="12" fill="#64748b">'
              f'{html.escape(card_note(summary))}</text>')
     o.append('</svg>')
@@ -339,10 +375,9 @@ def render_png(nodes, geo, summary, platform_label, path: Path):
     ax.axis("off")
     pt = lambda px: px * 0.75
     big, big_u = headline(summary)
-    ax.text(48, 58, "How little of the raw data is usable for sentiment analysis",
+    ax.text(48, 58, title_text(summary),
             fontsize=pt(30), fontweight="bold", color="#0f172a", va="baseline")
-    ax.text(48, 88, f"{platform_label} comments about AI. Ribbon width is proportional to the number of comments.",
-            fontsize=pt(16), color="#475569", va="baseline")
+    ax.text(48, 88, subtitle(platform_label), fontsize=pt(16), color="#475569", va="baseline")
     ax.text(48, 112, flow_line(summary), fontsize=pt(14), color="#64748b", va="baseline")
     if summary.get("bot_note"):
         ax.text(48, H - 24, summary["bot_note"], fontsize=pt(12), color="#64748b", va="baseline")
@@ -375,9 +410,9 @@ def render_png(nodes, geo, summary, platform_label, path: Path):
     ax.add_patch(FancyBboxPatch((cx, cy0), 390, 150, boxstyle="round,pad=0,rounding_size=14",
                                 facecolor="#f1f5f9", edgecolor="#cbd5e1", lw=1))
     ax.text(cx + 24, cy0 + 62, big, fontsize=pt(52), fontweight="bold", color=C_USABLE, va="baseline")
-    ax.text(cx + 24, cy0 + 92, "of raw records end up with a clear", fontsize=pt(15), color="#334155", va="baseline")
-    ax.text(cx + 24, cy0 + 112, f"{' / '.join(summary['use_keys'])} stance ({big_u} of unique comments).",
-            fontsize=pt(15), color="#334155", va="baseline")
+    l1, l2 = card_lines(summary)
+    ax.text(cx + 24, cy0 + 92, l1, fontsize=pt(15), color="#334155", va="baseline")
+    ax.text(cx + 24, cy0 + 112, l2, fontsize=pt(15), color="#334155", va="baseline")
     ax.text(cx + 24, cy0 + 134, card_note(summary), fontsize=pt(12), color="#64748b", va="baseline")
     fig.savefig(path, dpi=192, facecolor="white")
     plt.close(fig)
@@ -395,6 +430,9 @@ def main() -> int:
                     help="drop comments Jev labels BOT with at least this confidence (default 0.9)")
     ap.add_argument("--no-bot-drop", action="store_true",
                     help="skip the bot filter (writes data_funnel.* instead of data_funnel_bots.*)")
+    ap.add_argument("--no-raw", action="store_true",
+                    help="start at unique comments (no raw/duplicate stage); writes *_noraw.*. "
+                         "Automatic when output/ has no raw records or AI_SENTIMENT_OUT points at a subset.")
     args = ap.parse_args()
     global W, COL_X
 
@@ -405,8 +443,14 @@ def main() -> int:
     platforms = ["youtube", "hackernews"] if args.platform == "all" else [args.platform]
     label = {"youtube": "YouTube", "hackernews": "Hacker News", "all": "YouTube and Hacker News"}[args.platform]
 
-    print("Counting raw records ...")
-    raw = count_raw(platforms)
+    raw = None
+    if not args.no_raw and not SUBSET:
+        print("Counting raw records ...")
+        raw = count_raw(platforms) or None
+        if raw is None:
+            print(f"No raw records under {OUT_RAW}; drawing the funnel from unique comments (*_noraw).")
+    elif SUBSET:
+        print("Subset build: raw records cover every video, so the funnel starts at unique comments.")
     drop_ids = checked_ids = None
     if not args.no_bot_drop:
         drop_ids, checked_ids = load_drop_ids(args.bot_conf, set(platforms))
@@ -415,7 +459,7 @@ def main() -> int:
         W, COL_X = W_BOTS, COL_X_BOTS
     print("Reading classified master ...")
     counts, bot = count_master(platforms, drop_ids, checked_ids)
-    print(f"raw={raw:,}  unique={sum(counts.values()):,}  labels={counts}")
+    print(f"raw={raw if raw is None else f'{raw:,}'}  unique={sum(counts.values()):,}  labels={counts}")
 
     nodes, geo, summary, label = build(raw, counts, usable, label, bot=bot, bot_conf=args.bot_conf)
     if bot:
@@ -425,6 +469,8 @@ def main() -> int:
     stem = "data_funnel" if args.platform == "youtube" else f"data_funnel_{args.platform}"
     if bot:
         stem += "_bots"
+    if raw is None:
+        stem += "_noraw"
     svg = args.out_dir / f"{stem}.svg"
     render_svg(nodes, geo, summary, label, svg)
     print(f"wrote {svg}")
@@ -432,8 +478,8 @@ def main() -> int:
         png = args.out_dir / f"{stem}.png"
         render_png(nodes, geo, summary, label, png)
         print(f"wrote {png}")
-    print(f"usable: {summary['usable']:,} = {100 * summary['usable'] / summary['raw']:.1f}% of raw, "
-          f"{100 * summary['usable'] / summary['unique']:.1f}% of unique")
+    of_raw = f"{100 * summary['usable'] / raw:.1f}% of raw, " if raw else ""
+    print(f"usable: {summary['usable']:,} = {of_raw}{100 * summary['usable'] / summary['unique']:.1f}% of unique")
     return 0
 
 

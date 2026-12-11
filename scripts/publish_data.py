@@ -62,7 +62,7 @@ def collect_files(root: Path, exclude_dirs: set[str]) -> list[Path]:
 
 
 def make_s3_client(region: str, profile: str | None):
-    """Return ``(client, temporary)``.
+    """Return ``(client, temporary, session_expiry)``.
 
     Uses boto3's normal credential chain. If that finds nothing (e.g. you are
     signed in with ``aws login`` / SSO, which older boto3 cannot read), borrow
@@ -77,7 +77,8 @@ def make_s3_client(region: str, profile: str | None):
     creds = session.get_credentials()
     if creds is not None:
         frozen = creds.get_frozen_credentials()
-        return session.client("s3"), bool(frozen.token)
+        expiry = getattr(creds, "_expiry_time", None) if frozen.token else None
+        return session.client("s3"), bool(frozen.token), expiry
 
     cmd = ["aws", "configure", "export-credentials", "--format", "process"]
     if profile:
@@ -95,7 +96,10 @@ def make_s3_client(region: str, profile: str | None):
         aws_secret_access_key=data["SecretAccessKey"],
         aws_session_token=data.get("SessionToken"),
     )
-    return client, bool(data.get("SessionToken"))
+    expiry = None
+    if data.get("Expiration"):
+        expiry = _dt.datetime.fromisoformat(data["Expiration"].replace("Z", "+00:00"))
+    return client, bool(data.get("SessionToken")), expiry
 
 
 def ensure_bucket(s3, bucket: str, region: str) -> None:
@@ -163,12 +167,15 @@ def main(argv=None) -> int:
         print("[dry-run] nothing uploaded.")
         return 0
 
-    s3, temporary = make_s3_client(args.region, args.profile)
+    s3, temporary, session_expiry = make_s3_client(args.region, args.profile)
     if temporary:
-        print("NOTE: signed in with temporary credentials. Uploads are fine, but "
-              "presigned links will expire when this session does (hours at most), "
-              "not after --days. For multi-day links, re-run with --links-only "
-              "using an IAM user's access keys.")
+        print("WARNING: signed in with temporary credentials (key id starts with "
+              "ASIA). Presigned links stop working for EVERYONE when this session "
+              "ends (hours at most), not after --days. For multi-day links, re-run "
+              "with --links-only using an IAM user's access keys.")
+        if session_expiry is not None:
+            remaining = int((session_expiry - _dt.datetime.now(_dt.timezone.utc)).total_seconds())
+            expires = max(60, min(expires, remaining))
     if args.create_bucket and not args.links_only:
         ensure_bucket(s3, args.bucket, args.region)
 

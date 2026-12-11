@@ -32,12 +32,13 @@ PLOTS = REPO / "output_classified" / "plots"
 
 # top-to-bottom order, display label, colour
 CATS = [
-    ("YES", "Supportive", "#2b9a6a"),
-    ("DEPENDS", "Depends", "#e8a317"),
-    ("UNSURE", "Unsure", "#8f7cc4"),
-    ("NO", "Critical", "#d9482b"),
-    ("NOT_APPLICABLE", "No AI opinion", "#94a3b8"),
+    ("YES", "Supportive", "#88D4C5"),
+    ("DEPENDS", "Depends", "#F6D27A"),
+    ("UNSURE", "Unsure", "#C8B8E9"),
+    ("NO", "Critical", "#FFB38C"),
+    ("NOT_APPLICABLE", "No AI opinion", "#D9E2E4"),
 ]
+
 LABEL = {k: l for k, l, _ in CATS}
 COLOR = {k: c for k, _, c in CATS}
 ORDER = [k for k, _, _ in CATS]

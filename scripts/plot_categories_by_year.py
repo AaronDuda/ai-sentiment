@@ -48,11 +48,13 @@ import matplotlib.pyplot as plt
 
 # Category order (bottom-to-top) and fixed colors for presentation output.
 CATEGORY_ORDER = ["NO", "YES", "DEPENDS", "UNSURE", "NOT_APPLICABLE", "UNKNOWN"]
+# Project stance colours (Okabe-Ito): supportive green, critical yellow, mixed/undecided
+# light blue (DEPENDS) with a paler blue for UNSURE so the two stay distinguishable.
 CATEGORY_COLORS = {
-    "YES": "#88D4C5",
-    "NO": "#FFB38C",
-    "DEPENDS": "#F6D27A",
-    "UNSURE": "#C8B8E9",
+    "YES": "#009E73",
+    "NO": "#E69F00",
+    "DEPENDS": "#56B4E9",
+    "UNSURE": "#A9D8F2",
     "NOT_APPLICABLE": "#D9E2E4",
     "UNKNOWN": "#71838B",
 }
@@ -74,6 +76,7 @@ INK = "#142D3B"
 MUTED = "#526B76"
 TEAL = "#007A71"
 DEEP = "#123541"
+CRIT_LINE = "#8A5A00"   # dark amber: the critical-share line must stand out over yellow bars
 
 def _parse_year(value: Optional[str]) -> Optional[int]:
     """Extract the 4-digit year from an ISO ``published_at`` string.
@@ -210,8 +213,10 @@ def _draw_stacked(ax, year_counts: dict[int, dict[str, int]], years: range,
 
 def _draw_presentation(data: dict[str, dict[int, dict[str, int]]], years: range,
                        output_path: Path, include_na: bool, normalize: bool,
-                       skipped: int) -> None:
-    """Render the clean 16:9 slide used for the data-science presentation."""
+                       skipped: int, unit: str = "comments") -> None:
+    """Render the clean 16:9 slide used for the data-science presentation.
+
+    ``unit`` ("comments" or "videos") is the noun used in every label."""
     youtube = data["youtube"]
     cats = CATEGORY_ORDER if include_na else OPINION_CATEGORIES
     x = list(years)
@@ -244,21 +249,21 @@ def _draw_presentation(data: dict[str, dict[int, dict[str, int]]], years: range,
                                  facecolor=DEEP, edgecolor="none", zorder=0))
 
     # Header: one conclusion, one short methodological line.
-    fig.text(0.065, 0.935, "YOUTUBE COMMENTS ABOUT AI", color=TEAL,
+    fig.text(0.065, 0.935, f"YOUTUBE {unit.upper()} ABOUT AI", color=TEAL,
              fontsize=14, fontweight="bold")
     if normalize and first_total:
         headline = (f"Critical share rose from {first_critical_share:.0f}% to "
-                    f"{latest_critical_share:.0f}% of AI-opinion comments")
+                    f"{latest_critical_share:.0f}% of AI-opinion {unit}")
     else:
         headline = "AI-opinion categories across publication years"
     fig.text(0.065, 0.865, headline, color=INK, fontsize=27,
              fontweight="bold")
     fig.text(0.065, 0.825,
-             f"Jev classification by publication year · {plotted_total:,} unique YouTube comments shown",
+             f"Jev classification by publication year · {plotted_total:,} unique YouTube {unit} shown",
              color=MUTED, fontsize=12)
 
     # Main chart: opinion-bearing comments only by default.
-    ax.set_title("AI-opinion comments by year", loc="left", color=INK,
+    ax.set_title(f"AI-opinion {unit} by year", loc="left", color=INK,
                  fontsize=16, pad=18, fontweight="bold")
     bottoms = [0.0] * len(x)
     for cat in cats:
@@ -288,32 +293,32 @@ def _draw_presentation(data: dict[str, dict[int, dict[str, int]]], years: range,
     for spine in ("top", "right", "left"):
         ax.spines[spine].set_visible(False)
     ax.spines["bottom"].set_color("#B8C8CC")
-    ax.set_ylabel("comments (%)" if normalize else "comments", color=MUTED,
+    ax.set_ylabel(f"{unit} (%)" if normalize else unit, color=MUTED,
                   fontsize=10)
     ax.set_ylim(0, 108 if normalize else max(totals) * 1.16)
     ax.margins(x=0.03)
 
     if normalize and any(totals):
         share_ax = ax.twinx()
-        share_ax.plot(x, critical_shares, color="#D9784D", linewidth=2.6,
-                      marker="o", markersize=5, markerfacecolor="#D9784D",
+        share_ax.plot(x, critical_shares, color=CRIT_LINE, linewidth=2.6,
+                      marker="o", markersize=5, markerfacecolor=CRIT_LINE,
                       markeredgecolor=PRESENTATION_BG, markeredgewidth=1.2,
                       zorder=5)
         share_ax.set_ylim(0, 100)
         share_ax.set_yticks([0, 25, 50, 75, 100])
         share_ax.set_yticklabels(["0%", "25%", "50%", "75%", "100%"],
-                                 color="#B86645", fontsize=9)
-        share_ax.tick_params(axis="y", length=0, colors="#B86645")
+                                 color=CRIT_LINE, fontsize=9)
+        share_ax.tick_params(axis="y", length=0, colors=CRIT_LINE)
         share_ax.spines["top"].set_visible(False)
         share_ax.spines["left"].set_visible(False)
         share_ax.spines["bottom"].set_visible(False)
-        share_ax.spines["right"].set_color("#E5B39F")
+        share_ax.spines["right"].set_color("#E6C37A")
         share_ax.grid(False)
         share_ax.text(x[first_nonzero], critical_shares[first_nonzero] + 4,
-                      f"{first_critical_share:.0f}%", color="#B86645",
+                      f"{first_critical_share:.0f}%", color=CRIT_LINE,
                       ha="center", fontsize=9, fontweight="bold")
         share_ax.text(x[-1], critical_shares[-1] + 4,
-                      f"{latest_critical_share:.0f}%", color="#B86645",
+                      f"{latest_critical_share:.0f}%", color=CRIT_LINE,
                       ha="center", fontsize=9, fontweight="bold")
 
     # Directly label the latest-year composition in the dark card.
@@ -321,7 +326,7 @@ def _draw_presentation(data: dict[str, dict[int, dict[str, int]]], years: range,
               fontsize=12, fontweight="bold")
     card.text(0.08, 0.76, f"{latest_total:,}", color="white",
               fontsize=36, fontweight="bold")
-    card.text(0.08, 0.69, "AI-opinion comments", color="white", fontsize=16)
+    card.text(0.08, 0.69, f"AI-opinion {unit}", color="white", fontsize=16)
     card.text(0.08, 0.63, "category mix", color="#B6C9CE", fontsize=13)
 
     card_total = sum(youtube[latest_year].get(c, 0) for c in OPINION_CATEGORIES)
@@ -340,7 +345,7 @@ def _draw_presentation(data: dict[str, dict[int, dict[str, int]]], years: range,
     values = {"NO": youtube[latest_year].get("NO", 0),
               "YES": youtube[latest_year].get("YES", 0), "OTHER": other}
     colors = {"NO": CATEGORY_COLORS["NO"], "YES": CATEGORY_COLORS["YES"],
-              "OTHER": "#B6C9CE"}
+              "OTHER": CATEGORY_COLORS["DEPENDS"]}
     for i, (label, key) in enumerate(labels):
         y = 0.40 - i * 0.105
         value = values[key]
@@ -349,7 +354,7 @@ def _draw_presentation(data: dict[str, dict[int, dict[str, int]]], years: range,
                   color=colors[key], fontsize=13, fontweight="bold", ha="right")
 
     card.text(0.08, 0.075, "NOT_APPLICABLE excluded", color="#B6C9CE", fontsize=10)
-    card.text(0.08, 0.035, "Percentages are within opinion-bearing comments", color="#B6C9CE", fontsize=9)
+    card.text(0.08, 0.035, f"Percentages are within opinion-bearing {unit}", color="#B6C9CE", fontsize=9)
 
     legend_labels = ["Critical", "Supportive", "Depends", "Unsure"]
     handles = [plt.Rectangle((0, 0), 1, 1, color=CATEGORY_COLORS[c])
@@ -357,7 +362,7 @@ def _draw_presentation(data: dict[str, dict[int, dict[str, int]]], years: range,
     ax.legend(handles, legend_labels, loc="upper left", bbox_to_anchor=(0, -0.13),
               ncol=4, frameon=False, fontsize=10, handlelength=1.2,
               columnspacing=1.5)
-    footer = "Source: classified YouTube comments · publication year · NOT_APPLICABLE excluded"
+    footer = f"Source: classified YouTube {unit} · publication year · NOT_APPLICABLE excluded"
     fig.text(0.065, 0.055, footer, color=MUTED, fontsize=9.5)
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -390,6 +395,9 @@ def parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
                    help="Render only the all-platforms panel.")
     p.add_argument("--title", default="AI-opinion categories by year (Jev classification)",
                    help="Figure suptitle.")
+    p.add_argument("--unit", choices=["auto", "comments", "videos"], default="auto",
+                   help="noun used in the labels; auto = 'videos' when the input file name starts "
+                        "with 'posts', else 'comments'")
     return p.parse_args(argv)
 
 
@@ -438,8 +446,10 @@ def main(argv: Optional[list[str]] = None) -> int:
             cells = "".join(f"{row.get(c, 0):>8,}" for c in CATEGORY_ORDER)
             print(f"  {y}  {cells}   {total:>6,}")
 
+    unit = args.unit if args.unit != "auto" else (
+        "videos" if input_path.name.startswith("posts") else "comments")
     _draw_presentation(data, years, output_path, include_na=not args.exclude_na,
-                       normalize=args.normalize, skipped=skipped)
+                       normalize=args.normalize, skipped=skipped, unit=unit)
     print(f"\nChart written to: {output_path}")
     return 0
 

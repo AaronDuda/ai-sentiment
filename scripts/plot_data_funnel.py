@@ -5,8 +5,8 @@ Flow (every number is computed from the files, nothing is typed in):
 
     raw comment records  ->  duplicate re-scrapes (dropped)  |  unique comments
     unique comments      ->  no opinion about AI             |  opinion about AI
-    opinion about AI     ->  Critical (NO) / Supportive (YES) / Mixed (DEPENDS) / Undecided (UNSURE)
-    stance               ->  usable for sentiment analysis   |  set aside
+    opinion about AI     ->  usable for sentiment analysis   |  set aside
+                             (``--stances`` instead shows Critical / Supportive / Mixed / Undecided)
 
 Which stances count as "usable" is ``--usable`` (default YES,NO).
 
@@ -43,6 +43,7 @@ OUT_RAW = REPO / "output"
 DATA_DIR = os.environ.get("AI_SENTIMENT_OUT", "output_classified")
 SUBSET = Path(DATA_DIR).name != "output_classified"   # e.g. the transcript-labelled build
 MASTER = REPO / DATA_DIR / "masters" / "comments_classified.jsonl"
+FULL_MASTER = REPO / "output_classified" / "masters" / "comments_classified.jsonl"   # for a subset build
 PLOTS = REPO / DATA_DIR / "plots"
 
 STANCES = {  # jev label -> (plain-English name, colour)
@@ -72,7 +73,12 @@ FONT = "'Segoe UI', 'Helvetica Neue', Arial, sans-serif"
 # --------------------------------------------------------------------------- #
 # counting
 # --------------------------------------------------------------------------- #
-def count_raw(platforms: list[str]) -> int:
+RID_RE = re.compile(rb'"record_id"\s*:\s*"([^"]+)"')
+
+
+def count_raw(platforms: list[str], only_ids: set[str] | None = None) -> int:
+    """Raw comment lines under output/. With ``only_ids``, count only the raw copies of
+    those comments (used for a subset build such as the transcript one)."""
     n = 0
     for plat in platforms:
         if not (OUT_RAW / plat).is_dir():
@@ -81,8 +87,34 @@ def count_raw(platforms: list[str]) -> int:
             if "comments" not in p.parts:
                 continue
             with p.open("rb") as fh:
-                n += sum(1 for line in fh if line.strip())
+                if only_ids is None:
+                    n += sum(1 for line in fh if line.strip())
+                else:
+                    for line in fh:
+                        m = RID_RE.search(line)
+                        if m and m.group(1).decode("utf-8", "replace") in only_ids:
+                            n += 1
     return n
+
+
+def master_ids(platforms: list[str]) -> set[str]:
+    ids = set()
+    with MASTER.open("r", encoding="utf-8") as fh:
+        for line in fh:
+            m = RID_RE.search(line.encode("utf-8"))
+            if m and any(f'"platform": "{p}"' in line for p in platforms):
+                ids.add(m.group(1).decode("utf-8"))
+    return ids
+
+
+def count_unique(path: Path, platforms: list[str]) -> int:
+    ids = set()
+    with path.open("r", encoding="utf-8") as fh:
+        for line in fh:
+            m = RID_RE.search(line.encode("utf-8"))
+            if m and any(f'"platform": "{p}"' in line for p in platforms):
+                ids.add(m.group(1))
+    return len(ids)
 
 
 def count_master(platforms: list[str], drop_ids=None, checked_ids=None):
@@ -129,14 +161,20 @@ def pct(a, b):
     return f"{100 * a / b:.1f}%" if b else "n/a"
 
 
-def build(raw, counts, usable, platform_label, bot=None, bot_conf=0.9):
-    """``raw=None`` drops the raw/duplicate stage: the funnel starts at unique comments."""
-    total_unique = sum(counts.values())
+def build(raw, counts, usable, platform_label, bot=None, bot_conf=0.9, show_stances=False,
+          full_unique=None):
+    """``raw=None`` drops the raw/duplicate stage: the funnel starts at unique comments.
+    ``full_unique`` (subset builds): all unique comments before the subset filter; adds a
+    "Has a transcript / No transcript" stage after the unique-comments stage."""
+    total_unique = sum(counts.values())   # comments in this (possibly subset) build
     has_raw = raw is not None
-    base = raw if has_raw else total_unique
+    tc = 1 if full_unique is not None else 0          # extra transcript column
+    all_unique = full_unique if tc else total_unique
+    no_tr = max(all_unique - total_unique, 0)
+    base = raw if has_raw else all_unique
     base_name = "raw" if has_raw else "comments"
     shift = 0 if has_raw else 1   # without the raw column every stage moves one column left
-    dup = max(raw - total_unique, 0) if has_raw else 0
+    dup = max(raw - all_unique, 0) if has_raw else 0
     noop = counts.get("NOT_APPLICABLE", 0)
     stance_all = {k: counts.get(k, 0) for k in STANCES}
     opinion = sum(stance_all.values())
@@ -144,7 +182,7 @@ def build(raw, counts, usable, platform_label, bot=None, bot_conf=0.9):
     dropped_n = sum(dropped_by.values())
     kept_n = opinion - dropped_n
     stance_n = {k: stance_all[k] - dropped_by[k] for k in STANCES}
-    sc = (4 if bot else 3) - shift   # column of the stance nodes
+    sc = (4 if bot else 3) - shift + tc   # column of the stance nodes
     unlabeled = counts.get("UNLABELED", 0)
     use_keys = [k for k in STANCES if k in usable]
     aside_keys = [k for k in STANCES if k not in usable]
@@ -154,37 +192,62 @@ def build(raw, counts, usable, platform_label, bot=None, bot_conf=0.9):
     nodes = {}
 
     def add(key, label, sub, col, order, color, value):
-        col = col - shift if key not in STANCES else col
+        if key in STANCES or key in ("usable", "aside"):
+            pass                                   # placed at ``sc``, already shifted
+        elif key in ("tr", "notr"):
+            col = 2 - shift                        # the transcript stage
+        else:
+            col = col - shift + (tc if col >= 2 else 0)
         nodes[key] = Node(key, label, sub, col, order, color, value)
 
     if has_raw:
         add("raw", "Raw comment records", f"{raw:,} collected", 0, 0, C_RAW, raw)
-        add("uniq", "Unique comments", f"{total_unique:,} \u00b7 {pct(total_unique, raw)} of raw", 1, 0, C_UNIQUE, total_unique)
+        add("uniq", "Unique comments", f"{all_unique:,} \u00b7 {pct(all_unique, raw)} of raw", 1, 0, C_UNIQUE, all_unique)
         add("dup", "Duplicate re-scrapes", f"{dup:,} \u00b7 {pct(dup, raw)} of raw", 1, 1, C_DUP, dup)
     else:
-        add("uniq", "Unique comments", f"{total_unique:,} classified", 1, 0, C_UNIQUE, total_unique)
-    add("opin", "Opinion about AI", f"{opinion:,} \u00b7 {pct(opinion, total_unique)} of unique", 2, 0, C_OPINION, opinion)
-    add("noop", "No opinion about AI", f"{noop:,} \u00b7 {pct(noop, total_unique)} of unique", 2, 1, C_NOOP, noop)
+        add("uniq", "Unique comments", f"{all_unique:,} classified", 1, 0, C_UNIQUE, all_unique)
+    if tc:
+        add("tr", "Has a transcript", f"{total_unique:,} \u00b7 {pct(total_unique, all_unique)} of unique",
+            2, 0, C_UNIQUE, total_unique)
+        add("notr", "No transcript", f"{no_tr:,} \u00b7 {pct(no_tr, all_unique)} of unique \u00b7 dropped",
+            2, 1, C_DUP, no_tr)
+    of = "of transcript set" if tc else "of unique"
+    add("opin", "Opinion about AI", f"{opinion:,} \u00b7 {pct(opinion, total_unique)} {of}", 2, 0, C_OPINION, opinion)
+    add("noop", "No opinion about AI", f"{noop:,} \u00b7 {pct(noop, total_unique)} {of}", 2, 1, C_NOOP, noop)
     if unlabeled:
         add("unl", "Not yet classified", f"{unlabeled:,}", 2, 2, "#d6dbe1", unlabeled)
     if bot:
         add("kept", "Kept after bot filter", f"{kept_n:,} \u00b7 {pct(kept_n, opinion)} of opinion", 3, 0, C_OPINION, kept_n)
         if dropped_n:
             add("bot", "Dropped: likely bot", f"{dropped_n:,} \u00b7 BOT at conf \u2265 {bot_conf:.2f}", 3, 1, "#b42318", dropped_n)
-    order = 0
-    for k in use_keys + aside_keys:
-        name, color = STANCES[k]
-        add(k, f"{name}", f"{k} \u00b7 {stance_n[k]:,} \u00b7 {pct(stance_n[k], total_unique)}", sc, order, color, stance_n[k])
-        order += 1
-    links = [("raw", "uniq", total_unique, C_UNIQUE), ("raw", "dup", dup, C_DUP),
-             ("uniq", "opin", opinion, C_OPINION), ("uniq", "noop", noop, C_NOOP)]
+    if show_stances:
+        order = 0
+        for k in use_keys + aside_keys:
+            name, color = STANCES[k]
+            add(k, f"{name}", f"{k} \u00b7 {stance_n[k]:,} \u00b7 {pct(stance_n[k], total_unique)}", sc, order, color, stance_n[k])
+            order += 1
+    else:
+        add("usable", "Usable for sentiment analysis",
+            f"{usable_n:,} \u00b7 {pct(usable_n, base)} of {base_name} \u00b7 clear {' or '.join(use_keys)} stance",
+            sc, 0, C_USABLE, usable_n)
+        if aside_n:
+            add("aside", "Set aside", f"{aside_n:,} \u00b7 mixed or undecided stance", sc, 1, C_ASIDE, aside_n)
+    pre = "tr" if tc else "uniq"   # node the opinion split flows out of
+    links = [("raw", "uniq", all_unique, C_UNIQUE), ("raw", "dup", dup, C_DUP),
+             ("uniq", "tr", total_unique, C_UNIQUE), ("uniq", "notr", no_tr, C_DUP),
+             (pre, "opin", opinion, C_OPINION), (pre, "noop", noop, C_NOOP)]
     if unlabeled:
-        links.append(("uniq", "unl", unlabeled, "#d6dbe1"))
+        links.append((pre, "unl", unlabeled, "#d6dbe1"))
     if bot:
         links.append(("opin", "kept", kept_n, C_OPINION))
         links.append(("opin", "bot", dropped_n, "#b42318"))
-    for k in STANCES:
-        links.append(("kept" if bot else "opin", k, stance_n[k], STANCES[k][1]))
+    src = "kept" if bot else "opin"
+    if show_stances:
+        for k in STANCES:
+            links.append((src, k, stance_n[k], STANCES[k][1]))
+    else:
+        links.append((src, "usable", usable_n, C_USABLE))
+        links.append((src, "aside", aside_n, C_ASIDE))
     links = [l for l in links if l[2] > 0 and l[0] in nodes and l[1] in nodes]
 
     scale = (PLOT_H - GAP[1]) / base
@@ -228,7 +291,8 @@ def build(raw, counts, usable, platform_label, bot=None, bot_conf=0.9):
             "sub": f"{', '.join(keys)} \u00b7 {n_val:,} \u00b7 {pct(n_val, base)} of {base_name}",
         })
     summary = {
-        "raw": raw, "has_raw": has_raw, "unique": total_unique, "dup": dup, "noop": noop, "opinion": opinion,
+        "raw": raw, "has_raw": has_raw, "unique": all_unique, "dup": dup, "noop": noop, "opinion": opinion,
+        "transcript": total_unique if tc else None, "no_transcript": no_tr,
         "usable": usable_n, "aside": aside_n, "use_keys": use_keys, "aside_keys": aside_keys,
         "stance": stance_n, "brackets": brackets,
         "bot": bool(bot), "bot_conf": bot_conf, "kept": kept_n, "dropped": dropped_n,
@@ -259,7 +323,7 @@ def label_pos(n):
     cy = n.y + n.h / 2
     if n.col == 0:
         return n.x - 14, cy - 3, cy + 15, "end"
-    if n.key in ("opin", "kept"):
+    if n.key in ("opin", "kept", "tr", "uniq"):
         return n.x, n.y - 36, n.y - 18, "start"
     if n.key == "bot":   # tiny dead-end node: label to its left, clear of the ribbons on the right
         return n.x - 12, cy - 3, cy + 15, "end"
@@ -270,35 +334,26 @@ def flow_line(summary):
     mid = (f" \u2192 {summary['kept']:,} kept after dropping {summary['dropped']:,} likely bots"
            if summary.get("bot") else "")
     start = f"{summary['raw']:,} raw records \u2192 " if summary.get("has_raw", True) else ""
-    return (f"{start}{summary['unique']:,} unique comments \u2192 "
+    tr = (f"{summary['transcript']:,} on videos with a transcript \u2192 "
+          if summary.get("transcript") is not None else "")
+    return (f"{start}{summary['unique']:,} unique comments \u2192 {tr}"
             f"{summary['opinion']:,} with an opinion about AI{mid} \u2192 {summary['usable']:,} with a clear stance")
 
 
 def subtitle(platform_label):
-    scope = " on videos with a transcript, labelled with transcript context" if SUBSET else ""
+    scope = ("; stance labelled with the video's transcript as context, so comments on videos "
+             "without a transcript are dropped" if SUBSET else "")
     return (f"{platform_label} comments about AI{scope}. "
             f"Ribbon width is proportional to the number of comments.")
 
 
 def title_text(summary):
+    """The headline number is the title: share of raw records (or of unique comments when
+    there is no raw stage) that end up usable."""
+    big, _ = headline(summary)
     if summary.get("has_raw", True):
-        return "How little of the raw data is usable for sentiment analysis"
-    return "How much of the classified data is usable for sentiment analysis"
-
-
-def card_lines(summary):
-    """(line 1, line 2) under the big number on the callout card."""
-    keys = " / ".join(summary["use_keys"])
-    if summary.get("has_raw", True):
-        big_u = f"{100 * summary['usable'] / summary['unique']:.1f}%"
-        return "of raw records end up with a clear", f"{keys} stance ({big_u} of unique comments)."
-    return "of unique comments end up with a", f"clear {keys} stance."
-
-
-def card_note(summary):
-    if summary.get("bot"):
-        return f"Labels: Jev. Bots: BOT at confidence \u2265 {summary['bot_conf']:.2f} dropped."
-    return "Labels: Jev classifier. Duplicates: same comment re-scraped."
+        return f"Only {big} of the raw data is usable for sentiment analysis"
+    return f"Only {big} of classified comments are usable for sentiment analysis"
 
 
 def headline(summary):
@@ -343,15 +398,6 @@ def render_svg(nodes, geo, summary, platform_label, path: Path):
         o.append(f'<text x="{x + 16}" y="{my - 2:.1f}" font-size="16" font-weight="700" fill="{b["color"]}">'
                  f'{html.escape(b["title"])}</text>')
         o.append(f'<text x="{x + 16}" y="{my + 17:.1f}" font-size="13" fill="#475569">{html.escape(b["sub"])}</text>')
-    # callout card
-    cx, cy0 = W - 440, 650
-    o.append(f'<rect x="{cx}" y="{cy0}" width="390" height="150" rx="14" fill="#f1f5f9" stroke="#cbd5e1"/>')
-    o.append(f'<text x="{cx + 24}" y="{cy0 + 62}" font-size="52" font-weight="800" fill="{C_USABLE}">{big}</text>')
-    l1, l2 = card_lines(summary)
-    o.append(f'<text x="{cx + 24}" y="{cy0 + 92}" font-size="15" fill="#334155">{html.escape(l1)}</text>')
-    o.append(f'<text x="{cx + 24}" y="{cy0 + 112}" font-size="15" fill="#334155">{html.escape(l2)}</text>')
-    o.append(f'<text x="{cx + 24}" y="{cy0 + 134}" font-size="12" fill="#64748b">'
-             f'{html.escape(card_note(summary))}</text>')
     o.append('</svg>')
     path.write_text("\n".join(o), encoding="utf-8")
 
@@ -406,14 +452,6 @@ def render_png(nodes, geo, summary, platform_label, path: Path):
         ax.text(x + 16, my - 2, b["title"], fontsize=pt(16), fontweight="bold", color=b["color"],
                 ha="left", va="baseline")
         ax.text(x + 16, my + 17, b["sub"], fontsize=pt(13), color="#475569", ha="left", va="baseline")
-    cx, cy0 = W - 440, 650
-    ax.add_patch(FancyBboxPatch((cx, cy0), 390, 150, boxstyle="round,pad=0,rounding_size=14",
-                                facecolor="#f1f5f9", edgecolor="#cbd5e1", lw=1))
-    ax.text(cx + 24, cy0 + 62, big, fontsize=pt(52), fontweight="bold", color=C_USABLE, va="baseline")
-    l1, l2 = card_lines(summary)
-    ax.text(cx + 24, cy0 + 92, l1, fontsize=pt(15), color="#334155", va="baseline")
-    ax.text(cx + 24, cy0 + 112, l2, fontsize=pt(15), color="#334155", va="baseline")
-    ax.text(cx + 24, cy0 + 134, card_note(summary), fontsize=pt(12), color="#64748b", va="baseline")
     fig.savefig(path, dpi=192, facecolor="white")
     plt.close(fig)
 
@@ -432,7 +470,13 @@ def main() -> int:
                     help="skip the bot filter (writes data_funnel.* instead of data_funnel_bots.*)")
     ap.add_argument("--no-raw", action="store_true",
                     help="start at unique comments (no raw/duplicate stage); writes *_noraw.*. "
-                         "Automatic when output/ has no raw records or AI_SENTIMENT_OUT points at a subset.")
+                         "Automatic when output/ has no raw records and --raw-count is not given.")
+    ap.add_argument("--stances", action="store_true",
+                    help="end with one box per stance (Critical, Supportive, ...) instead of "
+                         "usable / set aside")
+    ap.add_argument("--raw-count", type=int, default=None,
+                    help="use this raw-record total instead of counting output/ (full dataset only; "
+                         "e.g. 297193 for YouTube, from the funnel made when the raw data was present)")
     args = ap.parse_args()
     global W, COL_X
 
@@ -443,25 +487,55 @@ def main() -> int:
     platforms = ["youtube", "hackernews"] if args.platform == "all" else [args.platform]
     label = {"youtube": "YouTube", "hackernews": "Hacker News", "all": "YouTube and Hacker News"}[args.platform]
 
-    raw = None
-    if not args.no_raw and not SUBSET:
-        print("Counting raw records ...")
-        raw = count_raw(platforms) or None
-        if raw is None:
-            print(f"No raw records under {OUT_RAW}; drawing the funnel from unique comments (*_noraw).")
+    # A subset build (e.g. transcripts) starts from the FULL collection and shows the subset
+    # filter as its own stage, so the loss is visible.
+    full_unique = None
+    if SUBSET and FULL_MASTER.is_file():
+        print("Subset build: counting all unique comments in output_classified ...")
+        full_unique = count_unique(FULL_MASTER, platforms)
     elif SUBSET:
-        print("Subset build: raw records cover every video, so the funnel starts at unique comments.")
+        print(f"note: {FULL_MASTER} not found; the transcript stage is left out")
+
+    raw = None
+    if args.raw_count is not None:
+        if SUBSET and full_unique is None:
+            ap.error("--raw-count is a full-dataset total; it needs output_classified/masters to show "
+                     "the subset stage")
+        raw = args.raw_count
+        print(f"Using --raw-count {raw:,}")
+    elif not args.no_raw:
+        if SUBSET and full_unique is None:
+            print("Subset build: counting raw copies of this build's comments only ...")
+            raw = count_raw(platforms, master_ids(platforms)) or None
+        else:
+            print("Counting raw records ...")
+            raw = count_raw(platforms) or None
+        if raw is None:
+            print(f"No raw records under {OUT_RAW}; drawing the funnel from unique comments (*_noraw). "
+                  f"Pass --raw-count (full dataset) or restore output/ to include the raw stage.")
     drop_ids = checked_ids = None
     if not args.no_bot_drop:
         drop_ids, checked_ids = load_drop_ids(args.bot_conf, set(platforms))
         print(f"Bot filter: {len(drop_ids):,} comments to drop (BOT, confidence >= {args.bot_conf}); "
               f"{len(checked_ids):,} comments have a bot flag")
         W, COL_X = W_BOTS, COL_X_BOTS
+    if full_unique is not None:   # transcript stage adds a column
+        n_cols = (1 if raw is not None else 0) + 4 + (1 if drop_ids is not None else 0)
+        if n_cols >= 6:
+            W, COL_X = 1620, [215, 405, 595, 785, 975, 1165]
+        else:
+            W, COL_X = W_BOTS, COL_X_BOTS
     print("Reading classified master ...")
     counts, bot = count_master(platforms, drop_ids, checked_ids)
-    print(f"raw={raw if raw is None else f'{raw:,}'}  unique={sum(counts.values()):,}  labels={counts}")
+    floor = full_unique if full_unique is not None else sum(counts.values())
+    if raw is not None and raw < floor:
+        ap.error(f"raw count {raw:,} is below the {floor:,} unique comments; "
+                 f"it must come from the same data")
+    print(f"raw={raw if raw is None else f'{raw:,}'}  unique={floor:,}  "
+          f"in this build={sum(counts.values()):,}  labels={counts}")
 
-    nodes, geo, summary, label = build(raw, counts, usable, label, bot=bot, bot_conf=args.bot_conf)
+    nodes, geo, summary, label = build(raw, counts, usable, label, bot=bot, bot_conf=args.bot_conf,
+                                       show_stances=args.stances, full_unique=full_unique)
     if bot:
         print(f"dropped by stance: { {k: v for k, v in summary['dropped_by'].items() if v} }  "
               f"unchecked opinion comments: {bot['unchecked']:,}")
@@ -471,6 +545,8 @@ def main() -> int:
         stem += "_bots"
     if raw is None:
         stem += "_noraw"
+    elif args.raw_count is not None:
+        stem += "_rawcount"   # never overwrite the funnels made from the real raw files
     svg = args.out_dir / f"{stem}.svg"
     render_svg(nodes, geo, summary, label, svg)
     print(f"wrote {svg}")

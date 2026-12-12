@@ -35,6 +35,8 @@ REPO = Path(__file__).resolve().parent.parent
 CLASSIFIED = REPO / os.environ.get("AI_SENTIMENT_OUT", "output_classified")
 MASTER = CLASSIFIED / "masters" / "comments_classified.jsonl"
 ASSIGN = CLASSIFIED / "reason_codebook" / "assignments_v1.jsonl"
+ASSIGN_POSTS = CLASSIFIED / "reason_codebook" / "assignments_posts_v1.jsonl"   # --kind posts
+POSTS = CLASSIFIED / "masters" / "posts_classified.jsonl"
 CODEBOOK = CLASSIFIED / "reason_codebook" / "reason_codebook_v1.json"
 PLOTS = CLASSIFIED / "plots"
 
@@ -45,6 +47,7 @@ SEGMENTS = [  # (key, label, colour); order is left to right inside a bar
     ("YES", "Supportive", "#009E73"),
 ]
 
+STANCE_KEYS = {"critical": "NO", "supportive": "YES"}   # --stance
 STEPS = 16          # interpolated frames per quarter
 W, H = 1100, 720
 LEFT, BAR_X, BAR_W = 270, 290, 600
@@ -63,27 +66,32 @@ def read_jsonl(path):
                 yield json.loads(line)
 
 
-def load_records():
+def load_records(kind="comments"):
     book = json.loads(CODEBOOK.read_text(encoding="utf-8"))
     names = {c["id"]: c["name"] for c in book["categories"]}
     names["other"] = "Other"
     assigned = {}
-    for r in read_jsonl(ASSIGN):
+    src = ASSIGN_POSTS if kind == "posts" else ASSIGN
+    if not src.is_file():
+        raise SystemExit(f"{src} not found; run scripts/assign_reasons.py"
+                         f"{' --kind posts' if kind == 'posts' else ''} first")
+    for r in read_jsonl(src):
         assigned[r["record_id"]] = [x["code"] for x in r["reasons"]]
-    recs, opinion_total = [], 0
-    for r in read_jsonl(MASTER):
+    recs, opinion_by = [], Counter()   # opinion records per stance group (NO / YES / MIX)
+    for r in read_jsonl(POSTS if kind == "posts" else MASTER):
         if r.get("platform") != "youtube":
             continue
         stance = (r.get("jev_category") or {}).get("category")
         if stance not in ("YES", "NO", "DEPENDS", "UNSURE"):
             continue
-        opinion_total += 1
+        group = "YES" if stance == "YES" else "NO" if stance == "NO" else "MIX"
+        opinion_by[group] += 1
         codes = assigned.get(r["record_id"])
         if codes is None or not r.get("published_at"):
             continue
         d = dt.date.fromisoformat(r["published_at"][:10])
-        recs.append((d, "YES" if stance == "YES" else "NO" if stance == "NO" else "MIX", codes))
-    return recs, names, opinion_total
+        recs.append((d, group, codes))
+    return recs, names, opinion_by
 
 
 def quarter_end(year, q):
@@ -181,7 +189,7 @@ def interpolate(frames, steps, follow=0.6):
 # --------------------------------------------------------------------------- #
 HTML = r"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
-<title>Why people feel the way they do about AI</title>
+<title>__TITLE__</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
   body{margin:0;background:#fff;color:#0f172a;font-family:'Segoe UI','Helvetica Neue',Arial,sans-serif}
@@ -197,7 +205,7 @@ HTML = r"""<!doctype html>
 </style></head><body><div class="wrap">
 <svg id="chart" viewBox="0 0 __W__ __H__" xmlns="http://www.w3.org/2000/svg" font-family="'Segoe UI','Helvetica Neue',Arial,sans-serif">
   <rect width="__W__" height="__H__" fill="#fff"/>
-  <text x="48" y="58" font-size="30" font-weight="700" fill="#0f172a">Why people feel the way they do about AI</text>
+  <text x="48" y="58" font-size="30" font-weight="700" fill="#0f172a">__TITLE__</text>
   <text x="48" y="88" font-size="16" fill="#475569" id="subtitle"></text>
   <g id="legend"></g>
   <g id="grid"></g>
@@ -218,12 +226,14 @@ const NS = "http://www.w3.org/2000/svg";
 const el = (n, a={}, p) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); if (p) p.appendChild(e); return e; };
 const W=__W__, LEFT=__LEFT__, BAR_X=__BAR_X__, BAR_W=__BAR_W__, TOP_Y=__TOP_Y__, ROW=__ROW__, SHOW=D.top, MAXV=D.axis_max;
 document.getElementById('subtitle').textContent =
-  'Share of opinionated YouTube comments that cite each reason, trailing ' + D.window_months + ' months';
+  'Share of ' + D.who + ' that cite each reason, trailing ' + D.window_months + ' months';
 const legend = document.getElementById('legend'); let lx = 48;
-D.segments.forEach(s => { el('rect',{x:lx,y:106,width:14,height:14,rx:3,fill:s.color},legend);
-  const t = el('text',{x:lx+22,y:118,'font-size':14,fill:'#334155'},legend); t.textContent = s.label; lx += 40 + s.label.length*7.6; });
-const lt = el('text',{x:lx+8,y:118,'font-size':13,fill:'#64748b'},legend);
-lt.textContent = '(bar colours show the stance of the comments citing the reason)';
+if (D.segments.length > 1) {   // single-stance races need no colour legend
+  D.segments.forEach(s => { el('rect',{x:lx,y:106,width:14,height:14,rx:3,fill:s.color},legend);
+    const t = el('text',{x:lx+22,y:118,'font-size':14,fill:'#334155'},legend); t.textContent = s.label; lx += 40 + s.label.length*7.6; });
+  const lt = el('text',{x:lx+8,y:118,'font-size':13,fill:'#64748b'},legend);
+  lt.textContent = '(bar colours show the stance of the ' + D.unit + ' citing the reason)';
+}
 const grid = document.getElementById('grid');
 for (let g=0; g<=MAXV+1e-9; g+=D.grid_step) { const x = BAR_X + g/MAXV*BAR_W;
   el('line',{x1:x,x2:x,y1:TOP_Y-10,y2:TOP_Y+SHOW*ROW,stroke:'#eef2f6','stroke-width':1.5},grid);
@@ -252,7 +262,7 @@ function draw(i) {
   });
   period.textContent = f.label + (f.partial ? '*' : '');
   const low = f.n < D.low_n;
-  nline.textContent = f.n.toLocaleString() + ' comments coded in window' + (low ? ' (small sample, treat with caution)' : '');
+  nline.textContent = f.n.toLocaleString() + ' ' + D.unit + ' coded in window' + (low ? ' (small sample, treat with caution)' : '');
   nline.setAttribute('fill', low ? '#c2410c' : '#64748b');
   slider.value = i;
 }
@@ -278,22 +288,43 @@ def build_payload(cats, names, frames, args, coded_total, opinion_total, last_da
     step = 0.05 if vmax > 0.12 else 0.02
     axis_max = math.ceil(vmax * 1.12 / step) * step
     partial_note = " *Latest quarter is partial." if frames[-1]["partial"] else ""
+    posts = getattr(args, "kind", "comments") == "posts"
+    unit = "videos" if posts else "comments"
+    date_word = "video publish" if posts else "comment"
+    stance = getattr(args, "stance", "all")
+    if stance == "all":
+        title, who = "Why people feel the way they do about AI", f"opinionated YouTube {unit}"
+        segments = [{"label": l, "color": c} for _, l, c in SEGMENTS]
+    else:
+        key = STANCE_KEYS[stance]
+        _, label, color = next(s for s in SEGMENTS if s[0] == key)
+        title = (f"What critical {unit} say is wrong with AI" if stance == "critical"
+                 else f"What supportive {unit} say is good about AI")
+        who = f"{stance} ({key}) YouTube {unit}"
+        segments = [{"label": label, "color": color}]
     return {
+        "unit": unit,
+        "title": title,
+        "who": who,
+        "stance": stance,
         "cats": [names[c] for c in cats],
-        "segments": [{"label": l, "color": c} for _, l, c in SEGMENTS],
+        "segments": segments,
         "frames": interpolate(frames, STEPS),
         "top": args.top, "axis_max": axis_max, "grid_step": step,
         "window_months": args.window_months, "low_n": LOW_N, "fps": 24,
-        "foot1": (f"Reason coding is in progress: {coded_total:,} of {opinion_total:,} opinion comments coded "
-                  f"({100 * coded_total / opinion_total:.0f}%), and coverage varies by period. Bars use comments "
+        "foot1": (f"Reason coding is in progress: {coded_total:,} of {opinion_total:,} "
+                  f"{'opinion' if stance == 'all' else stance} {unit} coded "
+                  f"({100 * coded_total / opinion_total:.0f}%), and coverage varies by period. Bars use {unit} "
                   f"that gave a stated reason."),
-        "foot2": (f"Dates are comment dates. Reasons assigned by an LLM from the codebook; stance from Jev. "
+        "foot2": (f"Dates are {date_word} dates. Reasons assigned by an LLM from the codebook; stance from Jev. "
                   f"Bot flags are not applied.{partial_note}"),
     }
 
 
 def write_html(payload, path):
-    page = (HTML.replace("__DATA__", json.dumps(payload, separators=(",", ":")))
+    import html as _html
+    page = (HTML.replace("__TITLE__", _html.escape(payload["title"]))
+            .replace("__DATA__", json.dumps(payload, separators=(",", ":")))
             .replace("__W__", str(W)).replace("__H__", str(H)).replace("__LEFT__", str(LEFT))
             .replace("__BAR_X__", str(BAR_X)).replace("__BAR_W__", str(BAR_W))
             .replace("__TOP_Y__", str(TOP_Y)).replace("__ROW__", str(ROW))
@@ -326,18 +357,19 @@ def write_gif(payload, path, every=2, fps=12):
         ax.set_xlim(0, W)
         ax.set_ylim(H, 0)
         ax.axis("off")
-        ax.text(48, 58, "Why people feel the way they do about AI", fontsize=pt(30), fontweight="bold",
+        ax.text(48, 58, payload["title"], fontsize=pt(30), fontweight="bold",
                 color="#0f172a", va="baseline")
-        ax.text(48, 88, f"Share of opinionated YouTube comments that cite each reason, trailing "
+        ax.text(48, 88, f"Share of {payload['who']} that cite each reason, trailing "
                 f"{payload['window_months']} months", fontsize=pt(16), color="#475569", va="baseline")
-        lx = 48
-        for s in payload["segments"]:
-            ax.add_patch(FancyBboxPatch((lx, 106), 14, 14, boxstyle="round,pad=0,rounding_size=3",
-                                        facecolor=s["color"], lw=0))
-            ax.text(lx + 22, 118, s["label"], fontsize=pt(14), color="#334155", va="baseline")
-            lx += 40 + len(s["label"]) * 7.6
-        ax.text(lx + 8, 118, "(bar colours show the stance of the comments citing the reason)",
-                fontsize=pt(13), color="#64748b", va="baseline")
+        if len(payload["segments"]) > 1:
+            lx = 48
+            for s in payload["segments"]:
+                ax.add_patch(FancyBboxPatch((lx, 106), 14, 14, boxstyle="round,pad=0,rounding_size=3",
+                                            facecolor=s["color"], lw=0))
+                ax.text(lx + 22, 118, s["label"], fontsize=pt(14), color="#334155", va="baseline")
+                lx += 40 + len(s["label"]) * 7.6
+            ax.text(lx + 8, 118, f"(bar colours show the stance of the {payload['unit']} citing the reason)",
+                    fontsize=pt(13), color="#64748b", va="baseline")
         g = 0.0
         while g <= vmax + 1e-9:
             x = BAR_X + g / vmax * BAR_W
@@ -369,7 +401,7 @@ def write_gif(payload, path, every=2, fps=12):
         ax.text(W - 48, 600, f["label"] + ("*" if f["partial"] else ""), fontsize=pt(86), fontweight="bold",
                 color="#e2e8f0", ha="right", va="baseline", zorder=0)
         low = f["n"] < payload["low_n"]
-        ax.text(W - 48, 634, f"{f['n']:,} comments coded in window" + (" (small sample, treat with caution)" if low else ""),
+        ax.text(W - 48, 634, f"{f['n']:,} {payload['unit']} coded in window" + (" (small sample, treat with caution)" if low else ""),
                 fontsize=pt(15), color="#c2410c" if low else "#64748b", ha="right", va="baseline")
         ax.text(48, H - 40, payload["foot1"], fontsize=pt(12), color="#64748b", va="baseline")
         ax.text(48, H - 22, payload["foot2"], fontsize=pt(12), color="#64748b", va="baseline")
@@ -394,25 +426,46 @@ def main() -> int:
                     help="first frame is the first quarter whose window has this many coded comments")
     ap.add_argument("--gif", action="store_true", help="also write reason_race.gif")
     ap.add_argument("--out-dir", type=Path, default=PLOTS)
+    ap.add_argument("--kind", choices=["comments", "posts"], default="comments",
+                    help="posts = videos, from assignments_posts_v1.jsonl (writes reason_race_posts.*)")
+    ap.add_argument("--stance", choices=["all", "critical", "supportive"], default="all",
+                    help="critical / supportive = only NO / YES records, one colour; "
+                         "writes reason_race[_posts]_<stance>.*")
     args = ap.parse_args()
 
     print("Reading data ...")
-    recs, names, opinion_total = load_records()
+    recs, names, opinion_by = load_records(args.kind)
+    if args.stance == "all":
+        opinion_total = sum(opinion_by.values())
+    else:
+        key = STANCE_KEYS[args.stance]
+        recs = [r for r in recs if r[1] == key]
+        opinion_total = opinion_by[key]
+    if not recs:
+        print(f"no coded {args.kind} found; run scripts/assign_reasons.py --kind {args.kind} first")
+        return 1
     last_date = max(d for d, _, _ in recs)
     cats, frames = keyframes(recs, names, args.window_months, args.min_n, last_date)
     if len(frames) < 2:
         print("not enough coded data for a race; lower --min-n")
         return 1
+    if args.stance != "all":   # one stance: every bar is a single colour
+        for f in frames:
+            f["seg"] = [[1.0] for _ in f["seg"]]
     # order bars by overall frequency so category indexes are stable
     payload = build_payload(cats, names, frames, args, len(recs), opinion_total, last_date)
     args.out_dir.mkdir(parents=True, exist_ok=True)
-    html_path = args.out_dir / "reason_race.html"
+    stem = "reason_race_posts" if args.kind == "posts" else "reason_race"
+    if args.stance != "all":
+        stem += f"_{args.stance}"
+    html_path = args.out_dir / f"{stem}.html"
     write_html(payload, html_path)
     print(f"{len(frames)} quarters ({frames[0]['label']} to {frames[-1]['label']}), "
-          f"{len(payload['frames'])} animation frames, {len(recs):,} coded comments")
+          f"{len(payload['frames'])} animation frames, {len(recs):,} coded "
+          f"{'videos' if args.kind == 'posts' else 'comments'}")
     print(f"wrote {html_path}")
     if args.gif:
-        gif_path = args.out_dir / "reason_race.gif"
+        gif_path = args.out_dir / f"{stem}.gif"
         print("Rendering GIF ...")
         write_gif(payload, gif_path)
         print(f"wrote {gif_path} ({gif_path.stat().st_size / 1e6:.1f} MB)")

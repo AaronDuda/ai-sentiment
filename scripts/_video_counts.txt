@@ -1,0 +1,6 @@
+posts master: 10,504 YouTube videos from 4,590 channels; latest collected_at 2026-11-17T10:15:24.212470Z
+raw video files: 52
+raw video records, all: 11,373  unique ids 10,504
+raw video records up to snapshot: 11,373  unique ids 10,504
+master videos found in raw: 10,504 of 10,504
+raw ids not in master: 0

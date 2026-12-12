@@ -1,0 +1,16 @@
+[comments critical] exit 0
+  Reading data ...
+  27 quarters (Q2 2020 to Q4 2026), 425 animation frames, 20,527 coded comments
+  wrote C:\Users\User\Programs\ai-sentiment\scripts\_race_test_out\reason_race_critical.html
+[comments supportive] exit 0
+  Reading data ...
+  27 quarters (Q2 2020 to Q4 2026), 425 animation frames, 11,146 coded comments
+  wrote C:\Users\User\Programs\ai-sentiment\scripts\_race_test_out\reason_race_supportive.html
+[posts critical] exit 1
+  Reading data ...
+  C:\Users\User\Programs\ai-sentiment\output_classified\reason_codebook\assignments_posts_v1.jsonl not found; run scripts/assign_reasons.py --kind posts first
+[posts supportive] exit 1
+  Reading data ...
+  C:\Users\User\Programs\ai-sentiment\output_classified\reason_codebook\assignments_posts_v1.jsonl not found; run scripts/assign_reasons.py --kind posts first
+reason_race_critical.html: title='What critical comments say is wrong with AI' size=240,615
+reason_race_supportive.html: title='What supportive comments say is good about AI' size=239,547

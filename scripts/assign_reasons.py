@@ -24,6 +24,11 @@ Usage
     python scripts/assign_reasons.py                           # everything (resumable)
     python scripts/assign_reasons.py --model amazon.nova-micro-v1:0   # cheaper, weaker
 
+    # videos: title + description + transcript excerpt -> assignments_posts_v1.jsonl
+    python scripts/assign_reasons.py --kind posts --dry-run
+    python scripts/assign_reasons.py --kind posts --sample 20 --test   # review file first
+    python scripts/assign_reasons.py --kind posts
+
 The model defaults to Nova Lite (``amazon.nova-lite-v1:0``), which the Bedrock keys
 in ``.env`` can use. Credentials and region come from ``.env`` as in extract_reasons.py.
 """
@@ -53,6 +58,13 @@ CODEBOOK = BOOK_DIR / "reason_codebook_v1.json"
 OUT_MAIN = BOOK_DIR / "assignments_v1.jsonl"
 OUT_TEST = BOOK_DIR / "assignments_test.jsonl"
 REVIEW_MD = BOOK_DIR / "assignments_test_review.md"
+# --kind posts (videos): separate files so comment assignments are never mixed in
+OUT_POSTS = BOOK_DIR / "assignments_posts_v1.jsonl"
+OUT_POSTS_TEST = BOOK_DIR / "assignments_posts_test.jsonl"
+REVIEW_POSTS_MD = BOOK_DIR / "assignments_posts_test_review.md"
+# transcripts are always read from the main folder (they are not copied into other builds)
+TRANSCRIPTS = REPO / "output_classified" / "transcripts" / "youtube_transcripts.jsonl"
+POST_DESC_CHARS = 300
 
 DEFAULT_MODEL = "amazon.nova-lite-v1:0"
 PRICES = {  # USD per 1M tokens (in, out), approximate
@@ -65,6 +77,18 @@ DIRECTIONS = {"pro", "con", "mixed"}
 
 SYSTEM = ("You are a careful qualitative coder of YouTube comments about artificial intelligence. "
           "You only output valid JSON.")
+SYSTEM_POSTS = ("You are a careful qualitative coder of YouTube videos about artificial intelligence. "
+                "You only output valid JSON.")
+
+
+def excerpt(text: str, limit: int) -> str:
+    """Whole text if it fits, else 70% from the opening and 30% from the ending
+    (same rule as the transcript classifiers)."""
+    text = " ".join((text or "").split())
+    if len(text) <= limit:
+        return text
+    head = int(limit * 0.7)
+    return f"{text[:head]} [...] {text[-(limit - head):]}"
 
 
 # --------------------------------------------------------------------------- #
@@ -102,6 +126,41 @@ def render_codebook(book: dict) -> str:
     lines.append("- other | Other: a real reason that fits none of the categories above. "
                  "Say what it is in the phrase.")
     return "\n".join(lines)
+
+
+def build_prompt_posts(book: dict, items: list[dict]) -> str:
+    """Same codebook and JSON format as build_prompt, worded for videos."""
+    rules = "\n".join(f"- {r.replace('comments', 'videos').replace('comment', 'video')}"
+                      for r in book["assignment_rules"])
+    lines = [f'{i}. [Jev stance: {it["stance"]}] {it["text"]}' for i, it in enumerate(items, 1)]
+    return f"""{render_codebook(book)}
+
+RULES:
+{rules}
+- Each numbered item is one YouTube video: its TITLE, a short DESCRIPTION and, when available, an \
+excerpt of its TRANSCRIPT (auto-generated captions may contain errors; long transcripts are shortened \
+to the opening and the ending).
+- Code the reasons the VIDEO itself puts forward about AI, mainly from the transcript. The title and \
+description can be clickbait or promotional.
+- Judge every video on its own text only. Never carry a reason over from another video.
+- Never invent a reason. If the video takes a stance but gives no specific reason, use general_sentiment \
+alone, or off_topic_or_unclear when it is not about AI.
+- "direction" is pro, con or mixed and says whether THIS reason makes the video favourable (pro) or \
+unfavourable (con) toward AI. Praising a benefit or dismissing a fear about AI is pro. Expressing a fear \
+or complaining about a flaw is con. Being replaced, harmed or controlled by AI is con. Jev's stance is \
+only context; code what the video actually says.
+- A video that mainly advertises a specific product, course, token or service is promotion_or_spam.
+- "quote" is the first 4 to 6 words of the video's text (its title), copied exactly. It lets us check the \
+answer belongs to that video.
+- "phrase" is 3 to 10 words taken from THIS video's text that state its main point.
+- Use only the ids listed above.
+
+For each numbered video output one entry keyed by its number. Output ONLY one JSON object, no prose:
+{{"1": {{"quote": "<first words of video 1>", "reasons": [{{"code": "<id>", "direction": "<pro|con|mixed>"}}], \
+"phrase": "<words from video 1>"}}, "2": {{...}}}}
+
+VIDEOS:
+{chr(10).join(lines)}"""
 
 
 def build_prompt(book: dict, items: list[dict]) -> str:
@@ -218,9 +277,12 @@ def normalise(entry, valid: set[str], special: set[str]):
 
 
 class Runner:
-    def __init__(self, env, model, book, workers):
+    def __init__(self, env, model, book, workers, kind="comments"):
         from extract_reasons import make_client
         self.env, self.model, self.book, self.workers = env, model, book, workers
+        self.kind = kind
+        self.system = SYSTEM_POSTS if kind == "posts" else SYSTEM
+        self.prompt = build_prompt_posts if kind == "posts" else build_prompt
         self._make = make_client
         self._local = threading.local()
         self.lock = threading.Lock()
@@ -237,11 +299,11 @@ class Runner:
     def ask(self, items):
         """One model call for ``items``. Returns {id: (reasons, phrase)} for the entries that
         parse AND whose echoed quote matches the comment (so a shifted answer is dropped)."""
-        prompt = build_prompt(self.book, items)
+        prompt = self.prompt(self.book, items)
         for attempt in range(5):
             try:
                 resp = self.client().converse(
-                    modelId=self.model, system=[{"text": SYSTEM}],
+                    modelId=self.model, system=[{"text": self.system}],
                     messages=[{"role": "user", "content": [{"text": prompt}]}],
                     inferenceConfig={"maxTokens": 2500,
                                      "temperature": 0.0 if attempt == 0 else 0.3, "topP": 0.9})
@@ -316,29 +378,67 @@ def main() -> int:
     ap.add_argument("--test", action="store_true",
                     help="write to assignments_test.jsonl and a review .md instead of the main file")
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--kind", choices=["comments", "posts"], default="comments",
+                    help="posts = code videos (title, description, transcript excerpt) into "
+                         "assignments_posts_v1.jsonl")
+    ap.add_argument("--transcript-chars", type=int, default=1500,
+                    help="--kind posts: transcript excerpt size per video (0 = title and description only)")
     args = ap.parse_args()
 
     book = json.loads(CODEBOOK.read_text(encoding="utf-8"))
-    out_path = OUT_TEST if args.test else OUT_MAIN
+    posts_kind = args.kind == "posts"
+    if posts_kind:
+        out_path = OUT_POSTS_TEST if args.test else OUT_POSTS
+        if args.batch_size == 10:
+            args.batch_size = 5   # video texts are long; keep each call well under the output limit
+    else:
+        out_path = OUT_TEST if args.test else OUT_MAIN
 
     titles = {}
     for p in read_jsonl(POSTS):
         titles[p.get("record_id")] = clean(p.get("title") or "")[:100]
 
-    print("Reading comments master ...")
     pool = []
-    for rec in read_jsonl(MASTER):
-        if rec.get("platform") != args.platform:
-            continue
-        j = rec.get("jev_category") or {}
-        if j.get("category") not in STANCE_OK:
-            continue
-        body = clean(rec.get("body") or "")
-        if not body or not rec.get("record_id"):
-            continue
-        pool.append({"id": rec["record_id"], "stance": j["category"], "text": body[:MAX_CHARS],
-                     "title": titles.get(rec.get("post_record_id"), ""),
-                     "year": (rec.get("published_at") or "")[:4]})
+    if posts_kind:
+        transcripts = {}
+        if args.transcript_chars > 0:
+            for t in read_jsonl(TRANSCRIPTS):  # later rows win
+                if t.get("record_id"):
+                    transcripts[t["record_id"]] = t.get("text") if t.get("status") == "ok" else None
+        print("Reading posts master ...")
+        with_tr = 0
+        for rec in read_jsonl(POSTS):
+            if rec.get("platform") != args.platform or not rec.get("record_id"):
+                continue
+            j = rec.get("jev_category") or {}
+            if j.get("category") not in STANCE_OK:
+                continue
+            title = titles.get(rec["record_id"], "")
+            desc = clean(rec.get("body") or "")[:POST_DESC_CHARS]
+            tr = transcripts.get(rec["record_id"]) or ""
+            text = f"TITLE: {title}" + (f" | DESCRIPTION: {desc}" if desc else "")
+            if tr and args.transcript_chars > 0:
+                text += f" | TRANSCRIPT: {excerpt(clean(tr), args.transcript_chars)}"
+                with_tr += 1
+            if not title and not desc and not tr:
+                continue
+            pool.append({"id": rec["record_id"], "stance": j["category"], "text": text,
+                         "title": "", "year": (rec.get("published_at") or "")[:4]})
+        print(f"  {with_tr:,} of {len(pool):,} opinion videos get a transcript excerpt")
+    else:
+        print("Reading comments master ...")
+        for rec in read_jsonl(MASTER):
+            if rec.get("platform") != args.platform:
+                continue
+            j = rec.get("jev_category") or {}
+            if j.get("category") not in STANCE_OK:
+                continue
+            body = clean(rec.get("body") or "")
+            if not body or not rec.get("record_id"):
+                continue
+            pool.append({"id": rec["record_id"], "stance": j["category"], "text": body[:MAX_CHARS],
+                         "title": titles.get(rec.get("post_record_id"), ""),
+                         "year": (rec.get("published_at") or "")[:4]})
     seen = set()
     pool = [p for p in pool if not (p["id"] in seen or seen.add(p["id"]))]
     done = {r["record_id"] for r in read_jsonl(out_path)}
@@ -352,8 +452,9 @@ def main() -> int:
     pin, pout = PRICES.get(args.model, (0.06, 0.24))
     est_in = sum(len(p["text"]) // 4 + 30 for p in todo) + 2600 * (len(todo) // args.batch_size + 1)
     est_out = len(todo) * 55
-    print(f"{args.platform} opinion comments={len(pool):,}  already assigned={len(done):,}  "
-          f"to do={len(todo):,}")
+    unit = "videos" if posts_kind else "comments"
+    print(f"{args.platform} opinion {unit}={len(pool):,}  already assigned={len(done):,}  "
+          f"to do={len(todo):,}  -> {out_path.name}")
     print(f"est. tokens in~{est_in:,} out~{est_out:,}  cost ~${est_in / 1e6 * pin + est_out / 1e6 * pout:,.2f} "
           f"({args.model})")
     if args.dry_run or not todo:
@@ -361,7 +462,7 @@ def main() -> int:
 
     from extract_reasons import load_env
     env = load_env()
-    runner = Runner(env, args.model, book, args.workers)
+    runner = Runner(env, args.model, book, args.workers, kind=args.kind)
     batches = [todo[i:i + args.batch_size] for i in range(0, len(todo), args.batch_size)]
     out_path.parent.mkdir(parents=True, exist_ok=True)
     t0, written = time.time(), 0
@@ -412,7 +513,7 @@ def main() -> int:
 
     if args.test:
         md = ["# Reason assignment test", "",
-              f"{n} comments, model {args.model}. Check the codes and direction by hand.", ""]
+              f"{n} {unit}, model {args.model}. Check the codes and direction by hand.", ""]
         for row in rows:
             p = by_id.get(row["record_id"])
             if not p:
@@ -423,8 +524,9 @@ def main() -> int:
                                        for r in row["reasons"]) + f"  \u2014 _{row['phrase']}_"
                       + ("  **[direction conflicts with Jev stance]**" if row.get("direction_conflict") else ""))
             md.append("")
-        REVIEW_MD.write_text("\n".join(md), encoding="utf-8")
-        print(f"\nReview file: {REVIEW_MD}")
+        review = REVIEW_POSTS_MD if posts_kind else REVIEW_MD
+        review.write_text("\n".join(md), encoding="utf-8")
+        print(f"\nReview file: {review}")
     return 0
 
 

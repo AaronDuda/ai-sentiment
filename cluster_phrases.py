@@ -43,7 +43,28 @@ UMBRELLAS_JSON = PHRASES_DIR / "phrase_umbrellas.json"
 UMBRELLAS_CSV = PHRASES_DIR / "phrase_umbrellas.csv"
 PHRASE_MAP = PHRASES_DIR / "phrase_to_cluster.json"
 
+SIDECARS = [PHRASES_DIR / "posts.reason_phrases.jsonl",
+            PHRASES_DIR / "comments.reason_phrases.jsonl"]
+
 OTHER_LABEL = "Other / niche"
+
+
+def sidecar_phrases():
+    """Distinct phrases in the phrase sidecars (mirrors embed_phrases.all_phrases)."""
+    phrases = set()
+    for path in SIDECARS:
+        if not path.exists():
+            continue
+        with open(path, encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if not line:
+                    continue
+                for p in json.loads(line).get("reasons") or []:
+                    p = p.strip()
+                    if p and p not in ("error", "unclear"):
+                        phrases.add(p)
+    return phrases
 EMBED_MODEL = "amazon.titan-embed-text-v2:0"
 
 
@@ -146,7 +167,15 @@ def main():
     if not CACHE.exists():
         raise SystemExit(f"Missing {CACHE}. Run embed_phrases.py first.")
     emb = json.loads(CACHE.read_text(encoding="utf-8"))
-    phrases = sorted(emb)
+    # Cluster only phrases present in this folder's sidecars (the cache can hold extra
+    # phrases, e.g. when it was copied from a larger build), same rule as embed_phrases.py.
+    present = sidecar_phrases()
+    missing = [p for p in present if p not in emb]
+    if missing:
+        raise SystemExit(f"{len(missing)} phrases have no embedding yet. Run embed_phrases.py first.")
+    phrases = sorted(present) if present else sorted(emb)
+    if present and len(present) < len(emb):
+        print(f"using {len(phrases)} of {len(emb)} cached phrases (the rest are not in this folder's sidecars)")
     mat = np.array([emb[p] for p in phrases], dtype=np.float32)
     norms = np.linalg.norm(mat, axis=1, keepdims=True)
     norms[norms == 0] = 1.0

@@ -1,0 +1,883 @@
+% Options for packages loaded elsewhere
+% Options for packages loaded elsewhere
+\PassOptionsToPackage{unicode}{hyperref}
+\PassOptionsToPackage{hyphens}{url}
+\PassOptionsToPackage{dvipsnames,svgnames,x11names}{xcolor}
+%
+\documentclass[
+  letterpaper,
+  DIV=11,
+  numbers=noendperiod]{scrartcl}
+\usepackage{xcolor}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb}
+\setcounter{secnumdepth}{5}
+\usepackage{iftex}
+\ifPDFTeX
+  \usepackage[T1]{fontenc}
+  \usepackage[utf8]{inputenc}
+  \usepackage{textcomp} % provide euro and other symbols
+\else % if luatex or xetex
+  \usepackage{unicode-math} % this also loads fontspec
+  \defaultfontfeatures{Scale=MatchLowercase}
+  \defaultfontfeatures[\rmfamily]{Ligatures=TeX,Scale=1}
+\fi
+\usepackage{lmodern}
+\ifPDFTeX\else
+  % xetex/luatex font selection
+\fi
+% Use upquote if available, for straight quotes in verbatim environments
+\IfFileExists{upquote.sty}{\usepackage{upquote}}{}
+\IfFileExists{microtype.sty}{% use microtype if available
+  \usepackage[]{microtype}
+  \UseMicrotypeSet[protrusion]{basicmath} % disable protrusion for tt fonts
+}{}
+\makeatletter
+\@ifundefined{KOMAClassName}{% if non-KOMA class
+  \IfFileExists{parskip.sty}{%
+    \usepackage{parskip}
+  }{% else
+    \setlength{\parindent}{0pt}
+    \setlength{\parskip}{6pt plus 2pt minus 1pt}}
+}{% if KOMA class
+  \KOMAoptions{parskip=half}}
+\makeatother
+% Make \paragraph and \subparagraph free-standing
+\makeatletter
+\ifx\paragraph\undefined\else
+  \let\oldparagraph\paragraph
+  \renewcommand{\paragraph}{
+    \@ifstar
+      \xxxParagraphStar
+      \xxxParagraphNoStar
+  }
+  \newcommand{\xxxParagraphStar}[1]{\oldparagraph*{#1}\mbox{}}
+  \newcommand{\xxxParagraphNoStar}[1]{\oldparagraph{#1}\mbox{}}
+\fi
+\ifx\subparagraph\undefined\else
+  \let\oldsubparagraph\subparagraph
+  \renewcommand{\subparagraph}{
+    \@ifstar
+      \xxxSubParagraphStar
+      \xxxSubParagraphNoStar
+  }
+  \newcommand{\xxxSubParagraphStar}[1]{\oldsubparagraph*{#1}\mbox{}}
+  \newcommand{\xxxSubParagraphNoStar}[1]{\oldsubparagraph{#1}\mbox{}}
+\fi
+\makeatother
+
+
+\usepackage{longtable,booktabs,array}
+\newcounter{none} % for unnumbered tables
+\usepackage{calc} % for calculating minipage widths
+% Correct order of tables after \paragraph or \subparagraph
+\usepackage{etoolbox}
+\makeatletter
+\patchcmd\longtable{\par}{\if@noskipsec\mbox{}\fi\par}{}{}
+\makeatother
+% Allow footnotes in longtable head/foot
+\IfFileExists{footnotehyper.sty}{\usepackage{footnotehyper}}{\usepackage{footnote}}
+\makesavenoteenv{longtable}
+\usepackage{graphicx}
+\makeatletter
+\newsavebox\pandoc@box
+\newcommand*\pandocbounded[1]{% scales image to fit in text height/width
+  \sbox\pandoc@box{#1}%
+  \Gscale@div\@tempa{\textheight}{\dimexpr\ht\pandoc@box+\dp\pandoc@box\relax}%
+  \Gscale@div\@tempb{\linewidth}{\wd\pandoc@box}%
+  \ifdim\@tempb\p@<\@tempa\p@\let\@tempa\@tempb\fi% select the smaller of both
+  \ifdim\@tempa\p@<\p@\scalebox{\@tempa}{\usebox\pandoc@box}%
+  \else\usebox{\pandoc@box}%
+  \fi%
+}
+% Set default figure placement to htbp
+\def\fps@figure{htbp}
+\makeatother
+
+
+% definitions for citeproc citations
+\NewDocumentCommand\citeproctext{}{}
+\NewDocumentCommand\citeproc{mm}{%
+  \begingroup\def\citeproctext{#2}\cite{#1}\endgroup}
+\makeatletter
+ % allow citations to break across lines
+ \let\@cite@ofmt\@firstofone
+ % avoid brackets around text for \cite:
+ \def\@biblabel#1{}
+ \def\@cite#1#2{{#1\if@tempswa , #2\fi}}
+\makeatother
+\newlength{\cslhangindent}
+\setlength{\cslhangindent}{1.5em}
+\newlength{\csllabelwidth}
+\setlength{\csllabelwidth}{3em}
+\newenvironment{CSLReferences}[2] % #1 hanging-indent, #2 entry-spacing
+ {\begin{list}{}{%
+  \setlength{\itemindent}{0pt}
+  \setlength{\leftmargin}{0pt}
+  \setlength{\parsep}{0pt}
+  % turn on hanging indent if param 1 is 1
+  \ifodd #1
+   \setlength{\leftmargin}{\cslhangindent}
+   \setlength{\itemindent}{-1\cslhangindent}
+  \fi
+  % set entry spacing
+  \setlength{\itemsep}{#2\baselineskip}}}
+ {\end{list}}
+\usepackage{calc}
+\newcommand{\CSLBlock}[1]{\hfill\break\parbox[t]{\linewidth}{\strut\ignorespaces#1\strut}}
+\newcommand{\CSLLeftMargin}[1]{\parbox[t]{\csllabelwidth}{\strut#1\strut}}
+\newcommand{\CSLRightInline}[1]{\parbox[t]{\linewidth - \csllabelwidth}{\strut#1\strut}}
+\newcommand{\CSLIndent}[1]{\hspace{\cslhangindent}#1}
+
+
+
+\setlength{\emergencystretch}{3em} % prevent overfull lines
+
+\providecommand{\tightlist}{%
+  \setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}}
+
+
+
+ 
+
+
+\KOMAoption{captions}{tableheading}
+\makeatletter
+\@ifpackageloaded{caption}{}{\usepackage{caption}}
+\AtBeginDocument{%
+\ifdefined\contentsname
+  \renewcommand*\contentsname{Table of contents}
+\else
+  \newcommand\contentsname{Table of contents}
+\fi
+\ifdefined\listfigurename
+  \renewcommand*\listfigurename{List of Figures}
+\else
+  \newcommand\listfigurename{List of Figures}
+\fi
+\ifdefined\listtablename
+  \renewcommand*\listtablename{List of Tables}
+\else
+  \newcommand\listtablename{List of Tables}
+\fi
+\ifdefined\figurename
+  \renewcommand*\figurename{Figure}
+\else
+  \newcommand\figurename{Figure}
+\fi
+\ifdefined\tablename
+  \renewcommand*\tablename{Table}
+\else
+  \newcommand\tablename{Table}
+\fi
+}
+\@ifpackageloaded{float}{}{\usepackage{float}}
+\floatstyle{ruled}
+\@ifundefined{c@chapter}{\newfloat{codelisting}{h}{lop}}{\newfloat{codelisting}{h}{lop}[chapter]}
+\floatname{codelisting}{Listing}
+\newcommand*\listoflistings{\listof{codelisting}{List of Listings}}
+\makeatother
+\makeatletter
+\makeatother
+\makeatletter
+\@ifpackageloaded{caption}{}{\usepackage{caption}}
+\@ifpackageloaded{subcaption}{}{\usepackage{subcaption}}
+\makeatother
+\usepackage{bookmark}
+\IfFileExists{xurl.sty}{\usepackage{xurl}}{} % add URL line breaks if available
+\urlstyle{same}
+% fallback for those not using the hyperref driver hyperxmp:
+\makeatletter
+\@ifundefined{xmpquote}{\newcommand{\xmpquote}[1]{#1}}{}
+\makeatother
+\hypersetup{
+  pdftitle={How Do People Feel About AI?},
+  pdfauthor={Aaron Duda, Tingniu Li, Jackson Means},
+  colorlinks=true,
+  linkcolor={blue},
+  filecolor={Maroon},
+  citecolor={Blue},
+  urlcolor={Blue},
+  pdfcreator={LaTeX via pandoc}}
+
+
+\title{How Do People Feel About AI?}
+\usepackage{etoolbox}
+\makeatletter
+\providecommand{\subtitle}[1]{% add subtitle to \maketitle
+  \apptocmd{\@title}{\par {\large #1 \par}}{}{}
+}
+\makeatother
+\subtitle{A Sentiment Analysis of YouTube Data}
+\author{Aaron Duda, Tingniu Li, Jackson Means}
+\date{2026-12-14}
+\begin{document}
+\maketitle
+
+
+\section{Abstract}\label{abstract}
+
+We study how people talk about artificial intelligence online and why
+people hold the opinions they do. We built a sentiment analysis pipeline
+that collects public YouTube videos and comments about AI, labels the
+stance of each item with a calibrated classifier, extracts the reasons
+people give, and organizes those reasons into interpretable categories.
+From 297,193 raw comment records (206,827 unique comments on 10,504
+videos from 4,590 channels) only 8.8\% end up with a clear supportive or
+critical stance. Among comments that do take a stance, critical views
+outnumber supportive ones by about 2 to 1. We also find a divide between
+the sentiment of videos and that of their comments: 51\% of videos take
+a supportive stance, while only 31\% of comments do. Critical comments
+center on existential risk, control and regulation, and jobs, while
+supportive comments center on capabilities and progress and on everyday
+productivity. Jobs and work is the one reason that grows on both sides
+over time. Because the sample comes from search-surfaced, AI-related
+videos, these results describe this population of AI-engaged commenters,
+not YouTube or the public as a whole.
+
+\section{Introduction}\label{introduction}
+
+AI is among the most defining technologies of this century, and public
+opinion is one factor that will influence how it will progress. It helps
+decide how governments regulate it, how companies market and deploy AI,
+and ultimately how it will impact the future. Current polls measure how
+much people support or fear AI (Pew Research Center 2023), but they
+rarely capture the reasons in people's own words and how opinions have
+shifted over time. Naturally occurring online text, such as YouTube
+comments, can do both (Liu 2012). Our research question then is this:
+
+\begin{quote}
+\emph{Among people who discuss AI on YouTube, what stance do they take,
+how does it differ from the videos they respond to, and what reasons do
+critical and supportive people give?}
+\end{quote}
+
+Our primary source is YouTube because of its broad, general audience.
+
+This report covers the full pipeline, from collection through reason
+extraction, and the analyses built on it. We (1) quantify how little of
+the raw data is usable, (2) measure uncertainty with a channel-level
+bootstrap, (3) reclassify videos and comments with transcript context,
+(4) hand-validate the classifier, (5) build a reason codebook and code
+every opinionated comment and video with it, and (6) analyze stance and
+reasons over time and across key moments in AI history.
+
+The code for collection, classification and analysis is available at
+\url{https://github.com/AaronDuda/ai-sentiment}.
+
+\section{Data}\label{data}
+
+\subsection{Collection strategy}\label{collection-strategy}
+
+Collection is search-driven and runs on a scheduled AWS Lambda that
+writes videos and comments to S3. About 70 AI-related phrases (for
+example \emph{ChatGPT}, \emph{AI data center}, \emph{AI jobs}) are
+searched one month at a time from 2020 onward, each search returning at
+most 50 videos, re-run under four orderings (relevance, date, view
+count, rating). Channels already found are crawled for further
+AI-related uploads. Each video contributes one page of up to 100
+top-level comments. Until 16 November 2026 these were the newest
+comments; afterwards they were YouTube's ``top'' comments. We made that
+switch to ensure that we were sampling comments evenly throughout
+different time periods. We observed that our previous logic skewed our
+comment sample toward more recent years, when we really wanted an even
+distribution across all years. Videos already collected are skipped,
+publish years are capped at 1,500 videos, and the YouTube API quota of
+10,000 units a day (with 100 units per search) limits volume. We capped
+the publish years because we again wanted to even out sampling across
+all time periods. This cap served as a catch-up mechanism so that our
+video and comment samples would be evenly distributed over time.
+
+\subsection{Corpus}\label{corpus}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.6216}}
+  >{\raggedleft\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.1622}}
+  >{\raggedleft\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.2162}}@{}}
+\caption{YouTube scraper results. The 10,504 videos come from 4,590
+channels.}\tabularnewline
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Stage
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Videos
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Comments
+\end{minipage} \\
+\midrule\noalign{}
+\endfirsthead
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Stage
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Videos
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Comments
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Raw records collected (21 Oct -- 17 Nov 2026) & 11,373 & 297,193 \\
+Unique after removing re-scrapes & 10,504 & 206,827 \\
+Duplicates removed & 869 (7.6\%) & 90,366 (30.4\%) \\
+Take a stance on AI & 3,311 & 35,262 \\
+\end{longtable}
+
+\subsection{Cleaning before
+classification}\label{cleaning-before-classification}
+
+Records were deduplicated by \texttt{record\_id}, keeping the most
+recently collected copy; malformed lines were dropped. Comment bodies
+were trimmed and capped at 4,000 characters. Each comment was sent with
+its video's title (up to 200 characters), channel, and a 200-character
+description slice, labeled as context so the classifier judges the
+commenter rather than the video. At collection time, already-seen
+videos, videos with zero comments, and videos beyond the per-year cap
+were skipped. Text that had been garbled by character-encoding errors
+was repaired with the \texttt{ftfy} library before reason extraction and
+again when the reasons were merged back.
+
+\section{Methods}\label{methods}
+
+\begin{figure}[H]
+
+\centering{
+
+\includegraphics[width=1\linewidth,height=\textheight,keepaspectratio]{output_classified/plots/workflow.png}
+
+}
+
+\caption{\label{fig-workflow}\textbf{Project workflow.} Collection,
+cleaning, stance classification, reason extraction and coding, and
+analysis.}
+
+\end{figure}%
+
+\subsection{Stance classification}\label{stance-classification}
+
+Every video and comment was labeled by Jev (TypeSafe AI), a calibrated
+decision model, into one of five categories: \texttt{YES} (supportive),
+\texttt{NO} (critical), \texttt{DEPENDS} (mixed or conditional),
+\texttt{UNSURE} (undecided), and \texttt{NOT\_APPLICABLE} (no AI
+opinion). Each label carries a confidence and a probability for every
+category.
+
+\textbf{Transcript context.} Video titles are often clickbait and do not
+capture video content well, so we fetched transcripts for 2,747 videos
+and reclassified them with an excerpt of up to 8,000 characters (opening
+and ending). This process was particularly difficult because YouTube
+does not expose an easy-to-use transcript API, so we used a third-party
+library, which must be run on a local machine to mimic legitimate API
+calls. The transcripts were collected using a background process that
+ran for several days because of rate limiting. We then reclassified the
+120,325 comments on those videos with a 2,000-character excerpt of the
+transcripts, keeping the original label beside the new one. Analyses
+marked ``transcript build'' use these labels.
+Section~\ref{sec-transcript} shows how much the transcript changed the
+labels.
+
+\subsection{Reasons extraction}\label{reasons-extraction}
+
+We extracted reasons in two ways.
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  \textbf{Free-form phrases.} Amazon Nova Micro (Amazon Web Services
+  2024a) read opinionated comments in batches of 20, each with its Jev
+  stance and video context, and returned 1--3 short reason phrases (for
+  example \emph{``job displacement''}, \emph{``productivity gains''}).
+  Phrases were embedded with Amazon Titan Text Embeddings v2 (Amazon Web
+  Services 2024b) and grouped by \emph{k}-means (MacQueen 1967) with
+  \emph{k}-means++ seeding (Arthur and Vassilvitskii 2007) into 20
+  clusters plus an ``other'' bucket.
+\item
+  \textbf{Codebook.} Because phrase clusters tended to group by tone
+  rather than topic, we drafted a codebook of 24 reason categories plus
+  three special codes (no stated reason, promotion or spam, off-topic)
+  from 284 high-confidence comments. Amazon Nova Lite assigned each
+  opinionated comment and video 1--3 categories, each with a direction
+  toward AI (pro, con, mixed). The codebook categories drive the reason
+  analyses below. ``Other'' and the special codes are excluded from
+  them.
+\end{enumerate}
+
+\subsection{Uncertainty}\label{uncertainty}
+
+Comments under one channel resemble each other, so treating them as
+independent overstates precision. All intervals below are 95\% intervals
+from a cluster bootstrap that resamples whole channels (Efron 1979;
+Cameron et al. 2008). These intervals were 5--7 times wider than naive
+comment-level intervals for YouTube, a design effect of roughly 40. In
+other words, tens of thousands of comments carry the information of
+about a thousand independent ones. Hand-validation rates use Wilson
+intervals (Wilson 1927).
+
+\subsection{Validation}\label{validation}
+
+We reviewed a sample of 150 comments and 100 videos with transcript
+context and decided whether or not the Jev classification was
+reasonable. Results were reweighted to the true mix of changed (3.7\%)
+and unchanged comments.
+
+\section{Results}\label{results}
+
+\subsection{Only a small share of the raw data is
+usable}\label{only-a-small-share-of-the-raw-data-is-usable}
+
+\begin{figure}[H]
+
+\centering{
+
+\includegraphics[width=1\linewidth,height=\textheight,keepaspectratio]{output_classified_transcript/plots/data_funnel_bots.png}
+
+}
+
+\caption{\label{fig-funnel}\textbf{From raw records to usable comments.}
+Ribbon widths are proportional to comment counts.}
+
+\end{figure}%
+
+Of 297,193 raw YouTube comment records, 30.4\% were duplicate
+re-scrapes, 41.8\% of the unique comments had no transcript, and 75.8\%
+of the remaining unique comments expressed no opinion about AI
+(Figure~\ref{fig-funnel}). After dropping 26 comments flagged as likely
+bots, 26,199 comments, \textbf{8.8\% of the raw records}, carry a clear
+supportive or critical stance with adequate context. Most discussion
+under AI-titled videos is not about AI at all, which is itself a finding
+about where AI opinion lives online. This hurt our analysis because it
+greatly decreased our video and comment sample sizes. We wanted
+year-by-year (and even month-by-month, if possible) granularity, but
+some time frames are not well represented.
+
+\subsection{Critical views outnumber supportive ones about 2 to
+1}\label{critical-views-outnumber-supportive-ones-about-2-to-1}
+
+\begin{longtable}[]{@{}llll@{}}
+\caption{Stance among opinionated comments, with 95\% channel-bootstrap
+intervals.}\label{tbl-stance}\tabularnewline
+\toprule\noalign{}
+& NO:YES ratio & Critical share & Supportive share \\
+\midrule\noalign{}
+\endfirsthead
+\toprule\noalign{}
+& NO:YES ratio & Critical share & Supportive share \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+YouTube & 1.84 (1.59--2.18) & 0.58 (0.55--0.62) & 0.32 (0.28--0.35) \\
+\end{longtable}
+
+Critical comments clearly outnumber supportive ones in our data; even
+the low end of every interval exceeds 3 to 2 (Table~\ref{tbl-stance}).
+
+\begin{figure}[H]
+
+\centering{
+
+\includegraphics[width=1\linewidth,height=\textheight,keepaspectratio]{output_classified/plots/categories_by_year_opinion_normalized.png}
+
+}
+
+\caption{\label{fig-yearnorm}\textbf{Stance composition of opinionated
+comments by year.}}
+
+\end{figure}%
+
+Figure~\ref{fig-yearnorm} shows the stance mix by comment year. We note
+that samples for each year are uneven. 2026 contributes far more
+comments than early years, partly because the older collection mode took
+the newest comments on every video, so many 2026 comments sit under
+older videos. We therefore read year-to-year changes cautiously.
+
+\subsection{Videos lean supportive; their comments lean
+critical}\label{videos-lean-supportive-their-comments-lean-critical}
+
+\begin{figure}[H]
+
+\centering{
+
+\includegraphics[width=1\linewidth,height=\textheight,keepaspectratio]{output_classified_transcript/plots/video_vs_comment_stance.png}
+
+}
+
+\caption{\label{fig-videos}\textbf{Videos versus the comments under
+them}. Bars use only items that take a stance.}
+
+\end{figure}%
+
+\textbf{51\%} of videos that take a stance are supportive (45--57\%) and
+22\% critical (18--26\%), while among their comments only \textbf{31\%}
+are supportive (28--34\%) and \textbf{59\%} critical (55--62\%); the
+intervals do not overlap (Figure~\ref{fig-videos}). Splitting comments
+by their video's stance shows that the audience pushes back rather than
+simply mirroring the video:
+
+\begin{longtable}[]{@{}lrr@{}}
+\caption{Stance of comments, split by the stance of the video they were
+posted under (transcript build).}\tabularnewline
+\toprule\noalign{}
+Video stance & Supportive comments & Critical comments \\
+\midrule\noalign{}
+\endfirsthead
+\toprule\noalign{}
+Video stance & Supportive comments & Critical comments \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Supportive (YES) & 45\% & 44\% \\
+No AI stance & 36\% & 56\% \\
+Mixed (DEPENDS / UNSURE) & 26\% & 61\% \\
+Critical (NO) & 16\% & 76\% \\
+\end{longtable}
+
+Even under supportive videos, comments split almost evenly.
+
+\subsection{Transcript context matters for videos, much less for
+comments}\label{sec-transcript}
+
+\begin{figure}[H]
+
+\centering{
+
+\includegraphics[width=0.95\linewidth,height=\textheight,keepaspectratio]{output_classified/plots/posts_transcript_classified_flow.png}
+
+}
+
+\caption{\label{fig-flow}\textbf{How video labels change when Jev also
+reads the transcript.}}
+
+\end{figure}%
+
+Adding the transcript changed the label of \textbf{34\% of videos} (943
+of 2,747; Figure~\ref{fig-flow}). Most changes came from titles that
+looked neutral: 568 of 1,421 ``no opinion'' videos gained a stance,
+raising opinion-bearing videos from 1,326 to 1,766. Transcripts also
+added nuance (\texttt{DEPENDS} grew from 134 to 517) and nearly
+eliminated \texttt{UNSURE} (60 to 13). Direct flips between supportive
+and critical were rare (24). For comments, the effect was small: 3.7\%
+of labels changed.
+
+\subsection{The classifier is mostly
+reasonable}\label{the-classifier-is-mostly-reasonable}
+
+Weighted to the real mix, Jev's with-transcript label was judged
+reasonable for \textbf{83\%} of comments (95\% interval about 75--91\%),
+and reasonable or borderline for 97\% (91--99\%). Comments whose label
+changed were harder (61\% reasonable) than unchanged ones (84\%).
+Confidence tracks quality: 93\% of labels with confidence of at least
+0.9 were reasonable, against 58\% below 0.5. Because the reviewer could
+see Jev's answer, these rates are an upper bound on accuracy; blind
+labeling would be needed for true accuracy and recall. Videos fared
+worse: only \textbf{63\%} were marked reasonable, and \textbf{92\%} were
+reasonable or borderline.
+
+\subsection{Critical and supportive commenters argue about different
+things}\label{critical-and-supportive-commenters-argue-about-different-things}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.2500}}
+  >{\raggedleft\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.2500}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.2500}}
+  >{\raggedleft\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.2500}}@{}}
+\caption{Most-cited reasons by
+stance.}\label{tbl-reasons}\tabularnewline
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Critical comments (16,744 with a reason)
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Share
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Supportive comments (8,096)
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Share
+\end{minipage} \\
+\midrule\noalign{}
+\endfirsthead
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Critical comments (16,744 with a reason)
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Share
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Supportive comments (8,096)
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Share
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Existential risk & 25\% & Capabilities and progress & 30\% \\
+Control and regulation & 12\% & Productivity and everyday tools &
+18\% \\
+Jobs and work & 12\% & Jobs and work & 8\% \\
+Capabilities and progress & 8\% & Creativity and art & 8\% \\
+Inequality and power & 8\% & Robots, vehicles and weapons & 7\% \\
+Misinformation and manipulation & 8\% & Control and regulation & 7\% \\
+\end{longtable}
+
+Critical comments are dominated by \textbf{existential risk}, followed
+by control and regulation and by jobs (Table~\ref{tbl-reasons}).
+Supportive comments rest on \textbf{capabilities and progress} and on
+\textbf{everyday productivity}. The free-form phrases tell the same
+story: phrases distinctive of critical comments include \emph{job
+displacement}, \emph{fear of job loss} and \emph{human extinction};
+those distinctive of supportive comments include \emph{productivity
+gains} and \emph{AI potential}.
+
+We looked more closely at the three largest reasons: existential risk
+(cited by 4,218 critical comments), capabilities and progress (2,454
+supportive comments) and productivity and everyday tools (1,464
+supportive comments).
+
+\textbf{Existential risk} is concentrated: 947 videos have at least one
+such comment, and the top 100 hold 53\% of them. The most prominent
+videos are news and interview segments in which an expert warns about
+AI: CNN's ``AI kill switch won't work in the long run'' (108 comments),
+CBS News' ``Here's the difference between regular AI and
+superintelligence'' (85) and ``AI Expert WARNS: You're Not Ready For
+2027'' (80). Most of these comments voice a general fear of AI danger or
+domination. The rest name specific scenarios: self-destruction and
+``playing God'', Terminator or Skynet, human extinction and
+obsolescence, superintelligence, and loss of control. By keyword, about
+9\% of the comments each refer to extinction and to science-fiction
+machines, and 8\% to loss of control. The most-liked comment says
+``Train AI by having it digest the entire internet and then wonder why
+it's a complete psychopath.'' Another argues that AI ``isn't coming for
+our jobs\ldots{} it's coming for our sense of purpose, our politics, our
+economies, and even our basic ability to trust what's real.''
+
+\textbf{Capabilities and progress} is spread more widely: 972 videos
+have such comments, and the top 100 hold 38\%. The prominent videos are
+explainers, lectures and demonstrations: a TEDx talk, ``The Next 10
+Years of AI Will Change Everything'' (31 comments), IBM Technology's
+``AI Trends 2026'' (20) and a Stanford webinar on compound AI systems
+(19). The comments express admiration for AI's potential and pace. Many
+are amazed that AI can generate images, video and audio (about 17\% of
+comments) or write code and act as an agent (about 21\%), and about 10\%
+anticipate advances in science and medicine. The most-liked comment says
+``It's honestly impressive how far AI has gone just in half a year.''
+
+\textbf{Productivity and everyday tools} is tied to a particular kind of
+video, the creator how-to: ``NotebookLM: Build \& Automate ANYTHING''
+(41 comments, 76\%), ``AI Agents Let Me Quit My 9-5'' (22, 71\%) and ``7
+AI tools you NEED to try!'' (19). Across 650 videos, the top 100 hold
+49\% of these comments. The commenters mostly describe using AI for
+writing, study and teaching (about 19\%), coding (16\%), and business,
+marketing and automation (13\%). The strongest comments are personal
+accounts. For example, one says ChatGPT ``guided me step by step on how
+to protect myself'' after being bullied at work, and another says it
+helped engineer a temporary bracing plan that saved a half-built
+structure in a storm.
+
+The topic shares come from keyword matches on the comment text and from
+clustering the free-form phrases, so they are approximate.
+
+\subsection{How the reasons change over
+time}\label{how-the-reasons-change-over-time}
+
+\begin{figure}[H]
+
+\centering{
+
+\includegraphics[width=1\linewidth,height=\textheight,keepaspectratio]{output_classified/plots/reasons_by_stance.png}
+
+}
+
+\caption{\label{fig-stanceyear}\textbf{Share of critical and supportive
+comments citing each reason, by year,} with 95\% channel-bootstrap
+bands.}
+
+\end{figure}%
+
+Figure~\ref{fig-stanceyear} compares the two sides year by year:
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Capabilities and progress} is a supportive argument throughout
+  (25--40\% of supportive comments against 6--12\% of critical ones).
+\item
+  \textbf{Productivity and everyday tools} grows as a supportive reason,
+  from about 11\% in 2022--23 to 24\% in 2025--26.
+\item
+  \textbf{Existential risk} is a critical argument (19--32\% of critical
+  comments against 3--7\% of supportive ones).
+\item
+  \textbf{Jobs and work} is the one reason that rises on \emph{both}
+  sides, from 4\% to 14\% of critical comments and from 5\% to 12\% of
+  supportive comments between 2020 and 2026.
+\item
+  \textbf{Control and regulation} among critical comments fell from 21\%
+  in 2020 to 5.5\% in 2024 before returning to 17\% in 2026.
+\end{itemize}
+
+Early years rest on about 200 comments per side, so their bands are
+wide.
+
+\section{Discussion}\label{discussion}
+
+\textbf{Sampling bias.} Our sample is not random. We were still learning
+as we collected data with our scraper, and several design choices and
+changes over time shape what the sample contains. Videos enter through
+about 70 hard-coded search phrases (for example \emph{ChatGPT}, \emph{AI
+data center}, \emph{AI jobs}), so the sample reflects the topics we
+thought to search for, and phrases about jobs or data centers may pull
+in more discussion of those themes than a neutral sample would.
+YouTube's ranking then decides which videos each search returns, which
+introduces further bias. Each video contributes at most about 100
+comments: the newest until 16 November 2026, and YouTube's ``top''
+comments afterwards, which favor comments that other viewers liked.
+Commenters are a small, self-selected group. More data from the same
+process would narrow our intervals but would not remove these biases, so
+we treat our claims with caution.
+
+\textbf{Uneven sampling over time.} Changing the comment ordering
+partway through collection left the sample skewed toward recent years.
+Comments published in 2025 and 2026 make up 52\% of the unique comments,
+against 11\% for 2020 and 2021 combined. Capping each publish year at
+1,500 videos evens out the videos but not the comments under them. This
+affects the headline numbers as well as the trends. Among comments with
+a stated reason, critical outnumber supportive about 1 to 1 in 2020 and
+about 2.6 to 1 in 2026, so the pooled 2 to 1 is weighted toward recent,
+more critical years and should not be read as the balance in any one
+year. Keeping only 8.8\% of raw records made this worse
+(Figure~\ref{fig-funnel}). It left about 200 critical and 200 supportive
+comments with a reason in 2020, against about 2,600 and 1,400 in 2025,
+and between 229 and 613 videos with a stance per publish year. We wanted
+year-by-year and ideally month-by-month comparisons, but the early years
+are thin and their intervals wide (Figure~\ref{fig-stanceyear}), so we
+treat changes over time as suggestive.
+
+\textbf{Classifying YouTube data is difficult.} Stance labels come from
+a model, and the model is often uncertain because the data are
+ambiguous. Hand review judged Jev's label reasonable for 83\% of
+comments, but only 61\% when the label changed with the transcript, 58\%
+at low confidence, and 63\% for videos (92\% counting borderline). Our
+own experience reviewing samples matches this: we often had difficulty
+deciding for ourselves which category a comment fell into. Many comments
+are short, sarcastic, or only make sense given the video. We also
+noticed that the label was volatile, depending on whether the classifier
+had access to the video transcript. Reading the transcript changed the
+stance of 34\% of videos (Figure~\ref{fig-flow}), so a video's stance
+depends on which text the classifier is shown. Comment labels were
+steadier (3.7\% changed), and the comment-level results are therefore
+more settled than the video-level ones. Reason codes come from another
+model and have only been spot-checked, and errors in either model could
+vary by year or topic. This is another reason to treat our results with
+caution.
+
+\textbf{Results despite uncertainty.} Despite these limits, several
+results are consistent and do not depend on the weak points above. For
+example, of videos that take a stance, 51\% are supportive against 31\%
+of their comments, with non-overlapping intervals, and comments push
+back even under supportive videos (44\% critical). This is a comparison
+within one sample, so it is less sensitive to which videos we surfaced.
+Critical comments outnumber supportive ones, with the low end of the
+interval above 3 to 2, and among comments with a stated reason they do
+so in every year from 2021 on. The labels we trust most are the
+confident ones (93\% reasonable at confidence of 0.9 or higher), and the
+comment labels that carry most of our results barely moved with
+transcripts. The reasons are coherent and differ between the two sides
+in a way that matches intuition. Supporters generally point to AI's
+capabilities, potential, and how it helps them day to day, while critics
+talk about the threats AI could pose to society, through existential
+risk, loss of control, and jobs. Our reason extraction brings out this
+difference. Interestingly, the patterns also persist over time
+(Figure~\ref{fig-stanceyear}) even before the rise of ChatGPT:
+capabilities and progress is a supportive argument in every year,
+existential risk a critical one, productivity grows among supporters,
+and jobs and work is where the two sides overlap and the one reason that
+grows on both. Taken together, these results point to real patterns in
+how AI-engaged commenters talk about AI, although exact magnitudes and
+year-to-year movements should be treated as estimates for this sample.
+
+\section{Conclusion}\label{conclusion}
+
+We built and ran a data pipeline for studying AI opinion on YouTube. We
+scraped data using the YouTube API, calibrated stance classification
+with Typesafe AI, two reason-extraction approaches, and channel-level
+uncertainty estimates. Only about one in ten raw comment records yields
+a usable stance. Among those that do, critical views outnumber
+supportive ones roughly two to one, comments are markedly more critical
+than the videos they respond to, and the two sides draw on largely
+different reasons, with jobs as the shared and rising concern. Natural
+next steps are blind hand-labeling to measure accuracy and recall
+directly, completing bot checks, and a second, differently designed
+sample to bound how much our search strategy shapes these results.
+
+\section{Roles}\label{roles}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Aaron Duda:} preliminary design work, data collection and
+  scraper logic and infrastructure, 5-category classification logic,
+  reason-extraction.
+\item
+  \textbf{Jackson Means:} preliminary design work, reason-extraction,
+  data cleaning, analyzing biases in the scraper output.
+\item
+  \textbf{Tingniu Li:} preliminary design work, clustering pipeline,
+  reason-extraction, data cleaning, analyzing biases in the scraper
+  output.
+\end{itemize}
+
+\section{References}\label{references}
+
+\protect\phantomsection\label{refs}
+\begin{CSLReferences}{1}{1}
+\bibitem[\citeproctext]{ref-amazon2024nova}
+Amazon Web Services. 2024a. \emph{Amazon Nova Foundation Models}. Amazon
+Bedrock Documentation.
+\url{https://docs.aws.amazon.com/nova/latest/userguide/what-is-nova.html}.
+
+\bibitem[\citeproctext]{ref-amazon2024titan}
+Amazon Web Services. 2024b. \emph{Amazon Titan Text Embeddings Models}.
+Amazon Bedrock Documentation.
+\url{https://docs.aws.amazon.com/bedrock/latest/userguide/titan-embedding-models.html}.
+
+\bibitem[\citeproctext]{ref-arthur2007kmeanspp}
+Arthur, David, and Sergei Vassilvitskii. 2007. {``K-Means++: The
+Advantages of Careful Seeding.''} \emph{Proceedings of the Eighteenth
+Annual ACM-SIAM Symposium on Discrete Algorithms}, 1027--35.
+
+\bibitem[\citeproctext]{ref-cameron2008cluster}
+Cameron, A. Colin, Jonah B. Gelbach, and Douglas L. Miller. 2008.
+{``Bootstrap-Based Improvements for Inference with Clustered Errors.''}
+\emph{The Review of Economics and Statistics} 90 (3): 414--27.
+
+\bibitem[\citeproctext]{ref-efron1979bootstrap}
+Efron, Bradley. 1979. {``Bootstrap Methods: Another Look at the
+Jackknife.''} \emph{The Annals of Statistics} 7 (1): 1--26.
+
+\bibitem[\citeproctext]{ref-liu2012sentiment}
+Liu, Bing. 2012. {``Sentiment Analysis and Opinion Mining.''}
+\emph{Synthesis Lectures on Human Language Technologies} 5 (1): 1--167.
+
+\bibitem[\citeproctext]{ref-macqueen1967kmeans}
+MacQueen, James. 1967. {``Some Methods for Classification and Analysis
+of Multivariate Observations.''} \emph{Proceedings of the Fifth Berkeley
+Symposium on Mathematical Statistics and Probability} 1: 281--97.
+
+\bibitem[\citeproctext]{ref-pew2023ai}
+Pew Research Center. 2023. \emph{Growing Public Concern about the Role
+of Artificial Intelligence in Daily Life}. Pew Research Center.
+\url{https://www.pewresearch.org/short-reads/2023/08/28/growing-public-concern-about-the-role-of-artificial-intelligence-in-daily-life/}.
+
+\bibitem[\citeproctext]{ref-wilson1927interval}
+Wilson, Edwin B. 1927. {``Probable Inference, the Law of Succession, and
+Statistical Inference.''} \emph{Journal of the American Statistical
+Association} 22 (158): 209--12.
+
+\end{CSLReferences}
+
+
+
+
+\end{document}

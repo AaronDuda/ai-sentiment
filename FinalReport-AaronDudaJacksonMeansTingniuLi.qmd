@@ -1,6 +1,6 @@
 ---
 title: "How Do People Feel About AI?"
-subtitle: "Final Report — Aaron Duda, Jackson Means, Tingniu Li"
+subtitle: "Final Report - Aaron Duda, Jackson Means, Tingniu Li"
 format:
   pdf:
     toc: false
@@ -28,7 +28,7 @@ Figures used below, and the commands that make them (run from the repo root):
   output_classified/plots/reasons_by_stance.png                          plot_reasons_by_stance.py, then svg_to_png.py
   output_classified/plots/reason_bump_plain_critical.png                 plot_reason_bump.py --stance critical, then svg_to_png.py
   output_classified/plots/reason_bump_plain_supportive.png               plot_reason_bump.py --stance supportive, then svg_to_png.py
-Numbers in the text come from the runs described in the Methods; re-check them if the data are refreshed.
+Numbers in the text come from the runs described in the Methods. Re-check them if the data are refreshed.
 -->
 ```
 
@@ -38,7 +38,7 @@ We study how people talk about artificial intelligence online and why people hol
 
 # Introduction
 
-AI is among the defining technologies of this century, and public opinion helps decide how governments regulate it and how companies deploy it. Polls measure how much people support or fear AI [@pew2023ai], but they rarely capture the reasons in people's own words, and they cannot be run backward over years of discussion. Naturally occurring online text can do both [@liu2012sentiment]. Our research question then is this:
+AI is among the defining technologies of this century, and public opinion helps decide how governments regulate it and how companies deploy it. Polls measure how much people support or fear AI [@pew2023ai], but they rarely capture the reasons in people's own words, and they cannot be run backward over years of discussion. Naturally occurring online text can do both [@liu2012sentiment]. Our research question:
 
 > *Among people who discuss AI on YouTube, what stance do they take, how does it differ from the videos they respond to, and what reasons do critical and supportive people give?*
 
@@ -50,13 +50,13 @@ The midterm report described the pipeline through reason extraction. Since then 
 
 ## Collection strategy
 
-Collection is search-driven and runs on a scheduled AWS Lambda that writes videos and comments to S3. About 70 AI-related phrases (for example *ChatGPT*, *AI data center*, *AI jobs*) are searched one month at a time from 2020 onward, each search returning at most 50 videos, re-run under four orderings (relevance, date, view count, rating). Channels already found are crawled for further AI-related uploads. Each video contributes one page of up to 100 top-level comments; until 16 November 2026 these were the newest comments, afterwards YouTube's "top" ranking. We made that switch to ensure that we were sampling comments evenly throughout different time periods. Videos already collected are skipped, publish years are capped at 1,500 videos, and the YouTube API quota of 10,000 units a day (a search costs 100) limits volume. We capped the publish years because we again wanted to even out sampling across all time periods, this cap served as a catch-up mechanism.
+Collection is search-driven and runs on a scheduled AWS Lambda that writes videos and comments to S3. About 70 AI-related phrases (for example ChatGPT, AI data center, AI jobs) are searched one month at a time from 2020 onward, each search returning at most 50 videos, re-run under four orderings (relevance, date, view count, rating). Channels already found are crawled for further AI-related uploads. Each video contributes one page of up to 100 top-level comments. Until November 16, 2026 these were the newest comments, afterwards YouTube's "top" ranking. We made that switch to ensure that we were sampling comments evenly throughout different time periods. Videos already collected are skipped, publish years are capped at 1,500 videos, and the YouTube API quota of 10,000 units a day (a search costs 100) limits volume. We capped the publish years because we again wanted to even out sampling across all time periods, this cap served as a catch-up mechanism.
 
 ## Corpus
 
 | Stage                                        |     Videos |       Comments |
 |----------------------------------------------|-----------:|---------------:|
-| Raw records collected (21 Oct – 17 Nov 2026) |     11,373 |        297,193 |
+| Raw records collected (Oct 21 – Nov 17, 2026)|     11,373 |        297,193 |
 | Unique after removing re-scrapes             |     10,504 |        206,827 |
 | Duplicates removed                           | 869 (7.6%) | 90,366 (30.4%) |
 | Take a stance on AI                          |      3,311 |         35,262 |
@@ -65,7 +65,7 @@ Collection is search-driven and runs on a scheduled AWS Lambda that writes video
 
 ## Cleaning before classification
 
-Records were deduplicated by `record_id`, keeping the most recently collected copy; malformed lines were dropped. Comment bodies were trimmed and capped at 4,000 characters. Each comment was sent with its video's title (up to 200 characters), channel, and a 200-character description slice, labeled as context so the classifier judges the commenter rather than the video. At collection time, already-seen videos, videos with zero comments, and videos beyond the per-year cap were skipped.
+Records were deduplicated by `record_id`, keeping the most recently collected copy, and malformed lines were dropped. Comment bodies were trimmed and capped at 4,000 characters. Each comment was sent with its video's title (up to 200 characters), channel, and a 200-character description slice, labeled as context so the classifier judges the commenter rather than the video. At collection time, already-seen videos, videos with zero comments, and videos beyond the per-year cap were skipped.
 
 # Methods
 
@@ -81,12 +81,12 @@ Every video and comment was labeled by Jev (TypeSafe AI), a calibrated decision 
 
 We extracted reasons in two ways.
 
-1.  **Free-form phrases.** Amazon Nova Micro [@amazon2024nova] read opinionated comments in batches of 20, each with its Jev stance and video context, and returned 1–3 short reason phrases (for example *"job displacement"*, *"productivity gains"*). Phrases were embedded with Amazon Titan Text Embeddings v2 [@amazon2024titan] and grouped by *k*-means [@macqueen1967kmeans] with *k*-means++ seeding [@arthur2007kmeanspp] into 20 clusters plus an "other" bucket.
-2.  **Codebook.** Because phrase clusters tended to group by tone rather than topic, we drafted a codebook of 24 reason categories plus three special codes (no stated reason, promotion or spam, off-topic) from 284 high-confidence comments. Amazon Nova Lite assigned each opinionated comment and video 1–3 categories, each with a direction toward AI (pro, con, mixed). Answers had to echo the item's opening words; misaligned answers were dropped, and items under three words were coded "no stated reason" by rule. The codebook categories drive the reason analyses below; "Other" and the special codes are excluded from them.
+1.  **Free-form phrases.** Amazon Nova Micro [@amazon2024nova] read opinionated comments in batches of 20, each with its Jev stance and video context, and returned 1–3 short reason phrases (for example "job displacement", "productivity gains"). Phrases were embedded with Amazon Titan Text Embeddings v2 [@amazon2024titan] and grouped by *k*-means [@macqueen1967kmeans] with *k*-means++ seeding [@arthur2007kmeanspp] into 20 clusters plus an "other" bucket.
+2.  **Codebook.** Because phrase clusters tended to group by tone rather than topic, we drafted a codebook of 24 reason categories plus three special codes (no stated reason, promotion or spam, off-topic) from 284 high-confidence comments. Amazon Nova Lite assigned each opinionated comment and video 1–3 categories, each with a direction toward AI (pro, con, mixed). Answers had to echo the item's opening words, misaligned answers were dropped, and items under three words were coded "no stated reason" by rule. The codebook categories drive the reason analyses below, with "Other" and the special codes excluded from them.
 
 ## Uncertainty
 
-Comments under one channel resemble each other, so treating them as independent overstates precision. All intervals below are 95% intervals from a cluster bootstrap that resamples whole channels [@efron1979bootstrap; @cameron2008cluster]. These intervals were 5–7 times wider than naive comment-level intervals for YouTube, a design effect of roughly 40: tens of thousands of comments carry the information of about a thousand independent ones. Hand-validation rates use Wilson intervals [@wilson1927interval]. None of the intervals account for selection bias or classifier error.
+Comments under one channel resemble each other, so treating them as independent overstates precision. All intervals below are 95% intervals from a cluster bootstrap that resamples whole channels [@efron1979bootstrap @cameron2008cluster]. These intervals were 5–7 times wider than naive comment-level intervals for YouTube, a design effect of roughly 40: tens of thousands of comments carry the information of about a thousand independent ones. Hand-validation rates use Wilson intervals [@wilson1927interval]. None of the intervals account for selection bias or classifier error.
 
 ## Validation
 
@@ -106,19 +106,19 @@ Of 297,193 raw YouTube comment records, 30.4% were duplicate re-scrapes, 41.8% o
 |---------|------------------|------------------|------------------|
 | YouTube | 1.84 (1.59–2.18) | 0.58 (0.55–0.62) | 0.32 (0.28–0.35) |
 
-: Stance among opinionated comments, with 95% channel-bootstrap intervals. Shares are of comments that take a stance; the remainder is mixed or undecided.
+: Stance among opinionated comments, with 95% channel-bootstrap intervals. Shares are of comments that take a stance. The remainder is mixed or undecided.
 
-Critical comments clearly outnumber supportive ones in our data; even the low end of every interval exceeds 3 to 2 (Table @tbl-stance).
+Critical comments clearly outnumber supportive ones in our data, with the low end of every interval exceeding 3 to 2
 
 ![**Stance composition of opinionated comments by year.**](output_classified/plots/categories_by_year_opinion_normalized.png){#fig-yearnorm width="100%"}
 
 Figure @fig-yearnorm shows the stance mix by comment year. We note that samples for each year are uneven. 2026 contributes far more comments than early years, partly because the older collection mode took the newest comments on every video, so many 2026 comments sit under older videos. We therefore read year-to-year changes cautiously.
 
-## Videos lean supportive; their comments lean critical
+## Videos lean supportive, their comments lean critical
 
 ![**Videos versus the comments under them**. Bars use only items that take a stance.](output_classified_transcript/plots/video_vs_comment_stance.png){#fig-videos width="100%"}
 
-**51%** of videos that take a stance are supportive (45–57%) and 22% critical (18–26%), while among their comments only **31%** are supportive (28–34%) and **59%** critical (55–62%); the intervals do not overlap (Figure @fig-videos). Splitting comments by their video's stance shows that the audience pushes back rather than simply mirroring the video:
+**51%** of videos that take a stance are supportive (45–57%) and 22% critical (18–26%), while among their comments only **31%** are supportive (28–34%) and **59%** critical (55–62%). The intervals do not overlap (Figure @fig-videos). Splitting comments by their video's stance shows that the audience pushes back rather than simply mirroring the video:
 
 | Video stance             | Supportive comments | Critical comments |
 |--------------------------|--------------------:|------------------:|
@@ -135,11 +135,11 @@ Even under supportive videos, comments split almost evenly.
 
 ![**How video labels change when Jev also reads the transcript.**](output_classified/plots/posts_transcript_classified_flow.png){#fig-flow width="95%"}
 
-Adding the transcript changed the label of **34% of videos** (943 of 2,747; Figure @fig-flow). Most changes came from titles that looked neutral: 568 of 1,421 "no opinion" videos gained a stance, raising opinion-bearing videos from 1,326 to 1,766. Transcripts also added nuance (`DEPENDS` grew from 134 to 517) and nearly eliminated `UNSURE` (60 to 13). Direct flips between supportive and critical were rare (24). For comments, the effect was small: 3.7% of labels changed.
+Adding the transcript changed the label of **34% of videos** (943 of 2,747 Figure @fig-flow). Most changes came from titles that looked neutral: 568 of 1,421 "no opinion" videos gained a stance, raising opinion-bearing videos from 1,326 to 1,766. Transcripts also added nuance (`DEPENDS` grew from 134 to 517) and nearly eliminated `UNSURE` (60 to 13). Direct flips between supportive and critical were rare (24). For comments, the effect was small: 3.7% of labels changed.
 
 ## The classifier is mostly reasonable
 
-Weighted to the real mix, Jev's with-transcript label was judged reasonable for **83%** of comments (95% interval about 75–91%), and reasonable or borderline for 97% (91–99%). Comments whose label changed were harder (61% reasonable) than unchanged ones (84%). Confidence tracks quality: 93% of labels with confidence of at least 0.9 were reasonable, against 58% below 0.5. Because the reviewer could see Jev's answer, these rates are an upper bound on accuracy; blind labeling would be needed for true accuracy and recall.
+Weighted to the real mix, Jev's with-transcript label was judged reasonable for **83%** of comments (95% interval about 75–91%), and reasonable or borderline for 97% (91–99%). Comments whose label changed were harder (61% reasonable) than unchanged ones (84%). Confidence tracks quality: 93% of labels with confidence of at least 0.9 were reasonable, against 58% below 0.5. Because the reviewer could see Jev's answer, these rates are an upper bound on accuracy (blind labeling would be needed for true accuracy and recall).
 
 ## Critical and supportive commenters argue about different things
 
@@ -156,7 +156,7 @@ Weighted to the real mix, Jev's with-transcript label was judged reasonable for 
 
 : Most-cited codebook reasons by stance (a comment can cite up to three).
 
-Critical comments are dominated by **existential risk**, followed by control and regulation and by jobs (Table @tbl-reasons, Figure @fig-clouds). Supportive comments rest on **capabilities and progress** and on **everyday productivity**. The free-form phrases tell the same story: phrases distinctive of critical comments include *job displacement*, *fear of job loss* and *human extinction*; those distinctive of supportive comments include *productivity gains* and *AI potential*.
+Critical comments are dominated by **existential risk**, followed by control and regulation and by jobs (@fig-clouds). Supportive comments rest on **capabilities and progress** and on **everyday productivity**. The free-form phrases tell the same story: phrases distinctive of critical comments include job displacement, fear of job loss and human extinction, and those distinctive of supportive comments include productivity gains and AI potential.
 
 ## How the reasons change over time
 
@@ -167,7 +167,7 @@ Figure @fig-stanceyear compares the two sides year by year:
 - **Capabilities and progress** is a supportive argument throughout (25–40% of supportive comments against 6–12% of critical ones).
 - **Productivity and everyday tools** grows as a supportive reason, from about 11% in 2022–23 to 24% in 2025–26.
 - **Existential risk** is a critical argument (19–32% of critical comments against 3–7% of supportive ones).
-- **Jobs and work** is the one reason that rises on *both* sides, from 4% to 14% of critical comments and from 5% to 12% of supportive comments between 2020 and 2026: it is a shared concern, not only a complaint.
+- **Jobs and work** is the one reason that rises on both sides, from 4% to 14% of critical comments and from 5% to 12% of supportive comments between 2020 and 2026: it is a shared concern, not only a complaint.
 - **Control and regulation** among critical comments fell from 21% in 2020 to 5.5% in 2024 before returning to 17% in 2026.
 
 Early years rest on about 200 comments per side, so their bands are wide.
@@ -178,11 +178,11 @@ Early years rest on about 200 comments per side, so their bands are wide.
 
 ![**The same for supportive comments.**](output_classified/plots/reason_bump_plain_supportive.png){#fig-bumpsupp width="100%"}
 
-We examined the three months after seven events: GPT-3 (June 2020), the ChatGPT launch (December 2022), GPT-4 and the pause letter (March 2023), Sam Altman's ousting (November 2023), the Sora reveal (February 2024), DeepSeek R1 and Stargate (January 2025), and the U.S. government's shutdown of Anthropic's frontier models (June 2026) \[citation needed\]. Among critical comments (Figure @fig-bumpcrit), existential risk ranks first at every moment with an adequate sample, though its share fell from 33% after GPT-4 to 18–19% in 2025–26. Jobs and work is a steady second (11–15%) from the ChatGPT launch on, and control and regulation peaks at 14% around GPT-4 and the pause letter. Lower ranks (5–10% shares) have overlapping intervals, so swaps there are mostly noise. Event labels mark timing only; they do not show that an event caused a shift.
+We examined the three months after seven events: GPT-3 (June 2020), the ChatGPT launch (December 2022), GPT-4 and the pause letter (March 2023), Sam Altman's ousting (November 2023), the Sora reveal (February 2024), DeepSeek R1 and Stargate (January 2025), and the U.S. government's shutdown of Anthropic's frontier models (June 2026) \[citation needed\]. Among critical comments (Figure @fig-bumpcrit), existential risk ranks first at every moment with an adequate sample, though its share fell from 33% after GPT-4 to 18–19% in 2025–26. Jobs and work is a steady second (11–15%) from the ChatGPT launch on, and control and regulation peaks at 14% around GPT-4 and the pause letter. Lower ranks (5–10% shares) have overlapping intervals, so swaps there are mostly noise. Event labels mark timing only, so they do not show that an event caused a shift.
 
 # Discussion
 
-**What the sample can and cannot say.** Our sample is not random: videos enter through keyword search and YouTube's ranking, which over-represent AI-titled videos and popular channels, and each video contributes at most about 100 comments. The comment ordering changed in November 2026 from newest-first to top-first, which favors liked comments. Commenters are a small, self-selected group, and bots are present (we drop only high-confidence bot flags; about half of opinion comments have not yet been bot-checked). The law of large numbers makes our estimates precise for *this* sampling process, but more data from the same process does not remove its bias. We therefore make claims of the form "among sampled comments on AI-related YouTube videos," and we emphasize comparisons within the data (critical versus supportive reasons, videos versus their comments, changes over time) that are less sensitive to which videos were surfaced.
+**What the sample can and cannot say.** Our sample is not random: videos enter through keyword search and YouTube's ranking, which over-represent AI-titled videos and popular channels, and each video contributes at most about 100 comments. The comment ordering changed in November 2026 from newest-first to top-first, which favors liked comments. Commenters are a small, self-selected group, and bots are present (we drop only high-confidence bot flags, so about half of opinion comments have not yet been bot-checked). The law of large numbers makes our estimates precise for *this* sampling process, but more data from the same process does not remove its bias. We therefore make claims of the form "among sampled comments on AI-related YouTube videos," and we emphasize comparisons within the data (critical versus supportive reasons, videos versus their comments, changes over time) that are less sensitive to which videos were surfaced.
 
 **Measurement.** Stance labels come from a model, not people. Hand review suggests about 83% are reasonable, which bounds accuracy from above. Reason codes come from another model and have only been spot-checked. Both errors could vary by year or topic.
 

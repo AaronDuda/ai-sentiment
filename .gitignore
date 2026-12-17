@@ -51,3 +51,14 @@ output_classified_transcript/
 
 # Generated YouTube discovery registry seed files
 state_seed/
+# Scratch scripts, outputs and logs
+scripts/_*
+*.log
+# Class reports and coursework (kept local, not published)
+*.qmd
+*.tex
+FinalReport-*
+MidtermReport-*
+ProjectProposal-*
+26fa-*
+references.bib

@@ -1,7 +1,0 @@
-platform      kind                files        MB       lines
-hackernews    comments              554    2304.4     745,343
-youtube       comments               52     503.4     297,193
-youtube       posts                  52      66.2      11,373
-hackernews    posts                 554      22.6      10,810
-_manifest     other .json             6       0.6           0
-total MB 2,897.2
